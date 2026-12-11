@@ -10,6 +10,16 @@ describe('legacy venue URL redirects', () => {
     );
   });
 
+  it('resolves venues that moved municipality, reported by Search Console on 2026-12-11', () => {
+    expect({
+      deVrolijk: resolveLegacyRedirect('/zwembad/laren/de-vrolijk'),
+      hemelrijk: resolveLegacyRedirect('/zwembad/boekel/hemelrijk-grote-plas-noordzijde'),
+    }).toEqual({
+      deVrolijk: '/zwembad/lochem/de-vrolijk',
+      hemelrijk: '/zwembad/maashorst/hemelrijk-grote-plas-noordzijde',
+    });
+  });
+
   it('returns null for current, unknown or near-miss paths', () => {
     expect(resolveLegacyRedirect('/zwembad/amsterdam/noorderparkbad')).toBeNull();
     expect(resolveLegacyRedirect('/zwembad/aa-en-hunze/hof-van-saksen-extra')).toBeNull();
