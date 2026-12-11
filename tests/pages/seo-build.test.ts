@@ -325,6 +325,7 @@ describe('Static Page & Sitemap Data Generation', () => {
         brokenOgImageAsset: [],
         badTextTokens: [],
         brokenInternalLinks: [],
+        oversizedHtml: [],
       };
       expect(hasAuditFailures(cleanReport)).toBe(false);
 
@@ -459,7 +460,29 @@ describe('Static Page & Sitemap Data Generation', () => {
       expect(report.brokenOgImageAsset).toEqual([]);
       expect(report.badTextTokens).toEqual([]);
       expect(report.brokenInternalLinks).toEqual([]);
+      expect(report.oversizedHtml).toEqual([]);
       expect(hasAuditFailures(report)).toBe(false);
+    });
+
+    it('keeps the built homepage light enough for Googlebot and mobile, with the full dataset lazy-loaded', () => {
+      const homepagePath = path.resolve(process.cwd(), 'dist', 'index.html');
+      if (!fs.existsSync(homepagePath)) {
+        return;
+      }
+
+      const html = fs.readFileSync(homepagePath, 'utf-8');
+      // Previously 14.7 MB with the H1 at byte ~7.29 MB (beyond Googlebot's 2 MB fetch limit)
+      expect(Buffer.byteLength(html, 'utf-8')).toBeLessThan(1024 * 1024);
+      expect(html.indexOf('<h1')).toBeGreaterThan(0);
+      expect(html.indexOf('<h1')).toBeLessThan(512 * 1024);
+
+      const dataPath = path.resolve(process.cwd(), 'dist', 'data', 'homepage-venues.json');
+      expect(fs.existsSync(dataPath)).toBe(true);
+      const venues = JSON.parse(fs.readFileSync(dataPath, 'utf-8')) as Array<Record<string, unknown>>;
+      const db = getBuildDatabase();
+      expect(venues.length).toBe(listAllVenues(db).length);
+      db.close();
+      expect(venues.every((v) => !('zwemwater_metadata_json' in v))).toBe(true);
     });
 
     it('emits compact, zero-dead-link dist/data/search-index.json when dist is built', () => {

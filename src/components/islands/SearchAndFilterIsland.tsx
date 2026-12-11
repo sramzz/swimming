@@ -17,9 +17,17 @@ import {
   splitHighlightSegments,
   type SearchSuggestion,
 } from '../../domain/search-suggestions';
+import {
+  describeHomepageResults,
+  readHomepageUrlState,
+  type HomepageDatasetState,
+} from '../../domain/homepage-venues';
 
 export interface SearchAndFilterIslandProps {
-  venues: VenueRow[];
+  /** Server-rendered first page; the full dataset is fetched from `venuesDataUrl` after hydration. */
+  initialVenues: VenueRow[];
+  totalVenueCount: number;
+  venuesDataUrl: string;
 }
 
 export type CategoryFilter =
@@ -34,11 +42,16 @@ export type CategoryFilter =
 export type SortMode =
   | 'RECOMMENDED'
   | 'NEAREST_ME'
-  | 'HIGHEST_RATING'
   | 'SHORTEST_WAITLIST'
   | 'WARMEST_WATER';
 
-export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandProps) {
+export default function SearchAndFilterIsland({
+  initialVenues,
+  totalVenueCount,
+  venuesDataUrl,
+}: SearchAndFilterIslandProps) {
+  const [venues, setVenues] = useState<VenueRow[]>(initialVenues);
+  const [datasetState, setDatasetState] = useState<HomepageDatasetState>('initial');
   const [query, setQuery] = useState('');
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('ALL');
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -70,6 +83,32 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
     isMapBoundsFilter: boolean;
   } | null>(null);
 
+  // Lazy-load the full venue dataset (kept out of the HTML for Googlebot's 2 MB limit and mobile)
+  useEffect(() => {
+    let cancelled = false;
+    fetch(venuesDataUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<unknown>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (!Array.isArray(data) || data.length === 0) {
+          throw new Error('Unexpected venues payload');
+        }
+        setVenues(data as VenueRow[]);
+        setDatasetState('complete');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.warn('[zwemkaart] Volledige zwemlocatie-dataset laden mislukt', err);
+        setDatasetState('failed');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [venuesDataUrl]);
+
   // Hydrate initial URL query params and localStorage favorites
   useEffect(() => {
     try {
@@ -77,14 +116,15 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
       if (savedFavs) {
         setFavorites(JSON.parse(savedFavs));
       }
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('q')) setQuery(params.get('q')!);
-      if (params.get('stad')) setSelectedCitySlug(params.get('stad')!);
-      const catParam = params.get('cat') as CategoryFilter | null;
-      if (catParam) setCategory(catParam);
     } catch {
       // Ignore storage access errors
     }
+    const urlState = readHomepageUrlState(window.location.search);
+    if (urlState.query) setQuery(urlState.query);
+    if (urlState.citySlug) setSelectedCitySlug(urlState.citySlug);
+    if (urlState.category) setCategory(urlState.category as CategoryFilter);
+    // Hub pages link here with "Dichtbij mij" (the visitor tapped it, so the location prompt is expected)
+    if (urlState.nearMe) handleLocateMe();
 
     function handleHeaderSearch(e: Event) {
       const detail = (e as CustomEvent<{ query: string; category: CategoryFilter }>).detail;
@@ -328,8 +368,6 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
   let filtered: VenueRow[];
   if (sortMode === 'NEAREST_ME' && userCoords) {
     filtered = rankVenuesByUserLocation(baseMatches, userCoords.lat, userCoords.lng);
-  } else if (sortMode === 'HIGHEST_RATING') {
-    filtered = [...baseMatches].sort((a, b) => (b.rating_score ?? 0) - (a.rating_score ?? 0));
   } else if (sortMode === 'SHORTEST_WAITLIST') {
     filtered = [...baseMatches].sort(
       (a, b) => (a.min_waitlist_weeks ?? 999) - (b.min_waitlist_weeks ?? 999)
@@ -354,7 +392,17 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
     (onlyNrzLicensed ? 1 : 0) +
     (mapBounds ? 1 : 0);
 
+  const results = describeHomepageResults({
+    datasetState,
+    totalVenueCount,
+    filteredCount: filtered.length,
+    visibleCount,
+    isDefaultView: activeFilterCount === 0 && query.trim() === '',
+  });
+  const matchingCountLabel = results.matchingCount === null ? '…' : String(results.matchingCount);
+
   const displayed = filtered.slice(0, visibleCount);
+  const displayedKey = displayed.map((v) => v.id).join('|');
   const firstFour = displayed.slice(0, 4);
   const remainingAfterBanner = displayed.slice(4);
 
@@ -409,6 +457,7 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
     onlyNrzLicensed,
     mapBounds,
     visibleCount,
+    displayedKey,
   ]);
 
   function renderCard(venue: VenueRow, cardIndex: number) {
@@ -722,8 +771,8 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h1 class="text-xl md:text-2xl font-extrabold text-text-charcoal tracking-tight">
             {selectedCityObj
-              ? `Zwembaden & Zwemwater in ${selectedCityObj.labelNl} (${filtered.length})`
-              : `Alle ${venues.length.toLocaleString('nl-NL')} Zwemlocaties in Nederland (${displayed.length} van ${filtered.length} geladen)`}
+              ? `Zwembaden & Zwemwater in ${selectedCityObj.labelNl} (${matchingCountLabel})`
+              : `Alle ${totalVenueCount.toLocaleString('nl-NL')} Zwemlocaties in Nederland (${displayed.length} van ${matchingCountLabel} geladen)`}
           </h1>
           <span class="text-xs text-text-muted">
             {geoStatusNl || 'Kaartweergave synchroon met geladen baden'}
@@ -986,18 +1035,6 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
 
           <button
             type="button"
-            onClick={() => setSortMode('HIGHEST_RATING')}
-            class={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-              sortMode === 'HIGHEST_RATING'
-                ? 'bg-text-charcoal text-surface-pure border-text-charcoal shadow-2xs'
-                : 'bg-surface-subtle hover:bg-surface-container text-text-charcoal border-border-hairline'
-            }`}
-          >
-            Hoogste waardering ★
-          </button>
-
-          <button
-            type="button"
             onClick={() => setSortMode('SHORTEST_WAITLIST')}
             class={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
               sortMode === 'SHORTEST_WAITLIST'
@@ -1126,7 +1163,16 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
         </div>
       )}
 
-      {filtered.length === 0 && (
+      {results.showLoadingState && (
+        <div
+          role="status"
+          class="p-8 rounded-2xl border border-border-hairline bg-surface-subtle text-center text-sm font-bold text-text-muted"
+        >
+          Zwemlocaties laden…
+        </div>
+      )}
+
+      {results.showEmptyState && (
         <div class="p-8 rounded-2xl border border-border-hairline bg-surface-subtle text-center space-y-3">
           <p class="text-base font-bold text-text-charcoal">
             Geen zwemlocaties gevonden voor deze filtercombinatie.
@@ -1136,20 +1182,20 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
             onClick={resetAllFilters}
             class="px-5 py-2 rounded-full bg-primary text-on-primary text-xs font-bold cursor-pointer"
           >
-            Toon alle {venues.length} zwemlocaties
+            Toon alle {totalVenueCount} zwemlocaties
           </button>
         </div>
       )}
 
       {/* Pagination / Load More Bar */}
-      {filtered.length > visibleCount && (
+      {results.remainingCount > 0 && (
         <div class="pt-4 pb-8 text-center border-t border-border-hairline">
           <button
             type="button"
             onClick={() => setVisibleCount((prev) => prev + 24)}
             class="px-6 py-3 rounded-full bg-text-charcoal text-surface-pure hover:bg-primary font-bold text-xs md:text-sm transition-all shadow-sm cursor-pointer"
           >
-            Toon meer zwemlocaties (+24 op lijst &amp; kaart • nog {filtered.length - visibleCount} beschikbaar) ↓
+            Toon meer zwemlocaties (+24 op lijst &amp; kaart • nog {results.remainingCount} beschikbaar) ↓
           </button>
         </div>
       )}
@@ -1256,7 +1302,7 @@ export default function SearchAndFilterIsland({ venues }: SearchAndFilterIslandP
                 onClick={() => setIsFiltersModalOpen(false)}
                 class="px-6 py-2.5 rounded-full bg-text-charcoal text-surface-pure text-xs font-bold cursor-pointer"
               >
-                Toon {filtered.length} locaties
+                Toon {matchingCountLabel} locaties
               </button>
             </div>
           </div>

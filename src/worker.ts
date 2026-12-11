@@ -1,3 +1,5 @@
+import { resolveLegacyRedirect } from './domain/legacy-redirects';
+
 export interface Env {
   DB: {
     prepare: (query: string) => {
@@ -271,9 +273,12 @@ export default {
     const needsHttps = !isLocalhost && isPlainHttp;
     const isWww = url.hostname === 'www.zwemkaart.nl';
     const hasTrailingSlash = url.pathname.length > 1 && url.pathname.endsWith('/');
+    const pathWithoutSlash = hasTrailingSlash ? url.pathname.replace(/\/+$/, '') : url.pathname;
+    const legacyTarget = resolveLegacyRedirect(pathWithoutSlash);
 
-    // Single-hop 301 Permanent Redirect: enforce HTTPS, canonical apex host, and drop-trailing-slash
-    if (needsHttps || isWww || hasTrailingSlash) {
+    // Single-hop 301 Permanent Redirect: enforce HTTPS, canonical apex host, drop-trailing-slash,
+    // and move renamed (legacy) venue URLs to their current page
+    if (needsHttps || isWww || hasTrailingSlash || legacyTarget) {
       const canonicalUrl = new URL(url.toString());
       if (needsHttps || isWww) {
         canonicalUrl.protocol = 'https:';
@@ -281,9 +286,7 @@ export default {
       if (isWww) {
         canonicalUrl.hostname = 'zwemkaart.nl';
       }
-      if (hasTrailingSlash) {
-        canonicalUrl.pathname = canonicalUrl.pathname.replace(/\/+$/, '');
-      }
+      canonicalUrl.pathname = legacyTarget ?? pathWithoutSlash;
       return new Response(null, {
         status: 301,
         headers: {

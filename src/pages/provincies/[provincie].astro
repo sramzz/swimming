@@ -5,9 +5,11 @@ import Header from '../../components/Header.astro';
 import Footer from '../../components/Footer.astro';
 import VenueCard from '../../components/VenueCard.astro';
 import { getBuildDatabase } from '../../db/runtime-db';
-import type { VenueRow } from '../../db/queries';
+import { VENUE_RATING_THEN_NAME_ORDER, type VenueRow } from '../../db/queries';
 import { buildItemListJsonLd } from '../../domain/seo-aggregator';
 import { parseVenuePhotos } from '../../domain/venue-photos';
+import { selectProvinceHighlights } from '../../domain/multi-city-ranking';
+import { HOMEPAGE_NEAR_ME_PATH } from '../../domain/homepage-venues';
 
 export async function getStaticPaths() {
   const db = getBuildDatabase();
@@ -45,7 +47,7 @@ const venues = db
      FROM venues v
      JOIN municipalities m ON v.municipality_slug = m.slug
      WHERE m.province_slug = ?
-     ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, (v.rating_score IS NOT NULL) DESC, v.rating_score DESC`
+     ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, ${VENUE_RATING_THEN_NAME_ORDER}`
   )
   .all(provincie!) as VenueRow[];
 
@@ -83,11 +85,15 @@ const breadcrumbJsonLd = {
 
 const outdoorCount = venues.filter((v) => v.primary_water_treatment === 'NATURAL_UNTREATED').length;
 const indoorCount = venues.length - outdoorCount;
-const leadPhoto = venues[0] ? parseVenuePhotos(venues[0])[0] : undefined;
+// One page of recommended venues, like the homepage; every venue stays reachable via its municipality
+const highlights = selectProvinceHighlights(venues);
+// Mobile shortcuts after the highlights (the header search bar is desktop-only)
+const shortcutCities = cities.slice(0, 6);
+const leadPhoto = highlights[0] ? parseVenuePhotos(highlights[0])[0] : undefined;
 const provinceItemListJsonLd = buildItemListJsonLd({
   name: `Zwembaden & Zwemwater in ${provinceName}`,
   url: `/provincies/${provincie}`,
-  items: venues.slice(0, 40).map((v) => ({
+  items: highlights.map((v) => ({
     name: v.name,
     url: `/zwembad/${v.municipality_slug}/${v.slug}`,
     image: parseVenuePhotos(v)[0]?.url,
@@ -123,7 +129,7 @@ const provinceItemListJsonLd = buildItemListJsonLd({
 
     {/* Municipalities in this province */}
     {cities.length > 0 && (
-      <section class="mb-10 p-6 rounded-2xl bg-surface-subtle border border-border-hairline">
+      <section id="gemeenten" class="mb-10 p-6 rounded-2xl bg-surface-subtle border border-border-hairline scroll-mt-24">
         <h2 class="text-sm font-bold text-text-charcoal mb-3 uppercase tracking-wider">
           Gemeenten in {provinceName} ({cities.length})
         </h2>
@@ -143,77 +149,63 @@ const provinceItemListJsonLd = buildItemListJsonLd({
       </section>
     )}
 
-    {/* Interactive Filter Pills for Province */}
-    <section>
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-border-hairline">
-        <h2 class="text-xl font-bold text-text-charcoal">
-          Alle zwemlocaties in {provinceName} ({venues.length})
+    {/* Recommended highlights */}
+    <section aria-labelledby="uitgelicht-titel">
+      <div class="mb-5 pb-4 border-b border-border-hairline">
+        <h2 id="uitgelicht-titel" class="text-xl font-bold text-text-charcoal">
+          Uitgelichte zwemlocaties in {provinceName}
         </h2>
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            data-filter="ALL"
-            class="prov-filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-text-charcoal text-surface-pure border border-text-charcoal cursor-pointer transition-all"
-          >
-            Alle ({venues.length})
-          </button>
-          <button
-            type="button"
-            data-filter="BINNEN"
-            class="prov-filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-subtle text-text-charcoal border border-border-hairline hover:border-text-charcoal cursor-pointer transition-all"
-          >
-            Binnenbaden ({indoorCount})
-          </button>
-          <button
-            type="button"
-            data-filter="BUITEN"
-            class="prov-filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-subtle text-text-charcoal border border-border-hairline hover:border-text-charcoal cursor-pointer transition-all"
-          >
-            Natuurwater ({outdoorCount})
-          </button>
-          <button
-            type="button"
-            data-filter="SALT_ELECTROLYSIS"
-            class="prov-filter-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-surface-pure text-text-charcoal border border-border-hairline hover:border-text-charcoal cursor-pointer transition-all"
-          >
-            💧 Zoutelektrolyse
-          </button>
-        </div>
+        <p class="text-sm text-text-muted mt-1">
+          {highlights.length} van de {venues.length} zwemlocaties, verspreid over de provincie. Alle locaties vind je per gemeente.
+        </p>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-        {venues.map((venue) => (
+        {highlights.map((venue) => (
           <VenueCard venue={venue} />
         ))}
+      </div>
+    </section>
+
+    {/* Shortcuts to keep searching */}
+    <section
+      id="zoek-verder"
+      aria-labelledby="zoek-verder-titel"
+      class="mt-10 p-6 rounded-2xl bg-surface-subtle border border-border-hairline"
+    >
+      <h2 id="zoek-verder-titel" class="text-lg font-bold text-text-charcoal">
+        Zoek verder in {provinceName}
+      </h2>
+      <p class="text-sm text-text-muted mt-1 mb-4">
+        Vind het zwembad het dichtst bij jou, of kies een gemeente.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <a
+          href={HOMEPAGE_NEAR_ME_PATH}
+          class="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-text-charcoal text-surface-pure text-sm font-bold shadow-2xs hover:opacity-90 transition-all"
+        >
+          📍 Zwembaden bij mij in de buurt
+        </a>
+        {shortcutCities.map((city) => (
+          <a
+            href={`/steden/${city.slug}`}
+            class="inline-flex items-center gap-1.5 px-3.5 py-3 rounded-full bg-surface-pure border border-border-hairline hover:border-primary text-sm font-semibold text-text-charcoal hover:text-primary transition-all"
+          >
+            {city.name}
+            <span class="text-text-muted text-xs">{city.venue_count}</span>
+          </a>
+        ))}
+        {cities.length > shortcutCities.length && (
+          <a
+            href="#gemeenten"
+            class="inline-flex items-center px-3.5 py-3 rounded-full text-sm font-semibold text-primary hover:underline"
+          >
+            Alle {cities.length} gemeenten ↑
+          </a>
+        )}
       </div>
     </section>
   </main>
 
   <Footer />
 </BaseLayout>
-
-<script>
-  const pills = document.querySelectorAll<HTMLButtonElement>('.prov-filter-pill');
-  const cards = document.querySelectorAll<HTMLElement>('.venue-card-item');
-  pills.forEach((pill) => {
-    pill.addEventListener('click', () => {
-      const mode = pill.dataset.filter || 'ALL';
-      pills.forEach((p) => {
-        const active = p === pill;
-        p.classList.toggle('bg-text-charcoal', active);
-        p.classList.toggle('text-surface-pure', active);
-        p.classList.toggle('bg-surface-subtle', !active);
-        p.classList.toggle('text-text-charcoal', !active);
-      });
-      cards.forEach((card) => {
-        const cat = card.dataset.filterCategory;
-        const treat = card.dataset.waterTreatment;
-        let show = true;
-        if (mode === 'BINNEN') show = cat === 'BINNEN' || cat === 'SUBTROPISCH';
-        else if (mode === 'BUITEN') show = cat === 'BUITEN';
-        else if (mode === 'SALT_ELECTROLYSIS') show = treat === 'SALT_ELECTROLYSIS';
-        card.style.display = show ? '' : 'none';
-      });
-    });
-  });
-</script>

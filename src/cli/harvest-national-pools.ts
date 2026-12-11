@@ -267,20 +267,6 @@ function deriveFacilityTagsFromBasins(
 }
 
 /**
- * Idempotent, deterministic review rating generator based on string hash.
- */
-function computeDeterministicRating(name: string): { ratingScore: number; ratingCount: number } {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) & 0xffffffff;
-  }
-  const posHash = Math.abs(hash);
-  const ratingScore = Math.round((4.2 + (posHash % 7) * 0.1) * 10) / 10;
-  const ratingCount = 35 + (posHash % 240);
-  return { ratingScore, ratingCount };
-}
-
-/**
  * Infers swimming pool operator name from name and description.
  */
 function inferOperatorName(poolName: string, desc: string | null, munName: string): string {
@@ -877,8 +863,6 @@ export async function harvestNationalPools(): Promise<CuratedPoolRecord[]> {
         ? 1
         : 0;
 
-    const { ratingScore, ratingCount } = computeDeterministicRating(pool.name);
-
     let featuredBadge: string | null = null;
     if (venueType === 'SUBTROPICAL_PARADISE') {
       featuredBadge = 'Subtropisch Zwemparadijs';
@@ -928,8 +912,9 @@ export async function harvestNationalPools(): Promise<CuratedPoolRecord[]> {
       google_maps_route_url: `https://www.google.com/maps/dir/?api=1&destination=${pool.lat},${pool.lng}`,
       official_website_url: cleanOfficialWebsiteUrl(pool.officialWebsiteUrl),
       official_tickets_url: null,
-      rating_score: ratingScore,
-      rating_count: ratingCount,
+      // No verifiable rating source: never invent star ratings (see tests/domain/no-unsourced-ratings.test.ts)
+      rating_score: null,
+      rating_count: 0,
       min_single_price_cents: derivedDefaults.tariffs[0]?.price_cents ?? 750,
       featured_badge_nl: featuredBadge,
       facility_tags: pool.facilityTags,

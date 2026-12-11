@@ -21,7 +21,15 @@ export interface DistSeoAuditReport {
   brokenOgImageAsset: Array<{ url: string; ogImage: string }>;
   badTextTokens: Array<{ url: string; field: string; token: string }>;
   brokenInternalLinks: Array<{ sourceUrl: string; href: string }>;
+  oversizedHtml: Array<{ url: string; bytes: number }>;
 }
+
+/**
+ * Googlebot fetches only the first 2 MB of an HTML response (headers included) and silently
+ * drops the rest. We budget half of that so content, H1 and links always fit, and so mobile
+ * visitors never download megabytes of markup (the homepage once shipped 14.7 MB).
+ */
+export const MAX_HTML_BYTES = 1024 * 1024;
 
 const BAD_TOKEN_PATTERNS = [
   { token: 'undefined', regex: /\bundefined\b/ },
@@ -221,7 +229,8 @@ export function hasAuditFailures(report: DistSeoAuditReport): boolean {
     report.missingOgImage.length > 0 ||
     report.brokenOgImageAsset.length > 0 ||
     report.badTextTokens.length > 0 ||
-    report.brokenInternalLinks.length > 0
+    report.brokenInternalLinks.length > 0 ||
+    report.oversizedHtml.length > 0
   );
 }
 
@@ -261,6 +270,7 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
     brokenOgImageAsset: [],
     badTextTokens: [],
     brokenInternalLinks: [],
+    oversizedHtml: [],
   };
 
   const allStaticFiles = new Set<string>();
@@ -363,6 +373,12 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
     // Indexable pages checks
     if (file.isIndexable) {
       report.totalIndexablePages++;
+
+      // 0. HTML weight (Googlebot fetch limit & mobile payload)
+      const htmlBytes = Buffer.byteLength(html, 'utf-8');
+      if (htmlBytes > MAX_HTML_BYTES) {
+        report.oversizedHtml.push({ url: file.route, bytes: htmlBytes });
+      }
 
       // 1. Title
       title = extractTitle(html);
@@ -510,6 +526,7 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
   report.brokenInternalLinks.sort(
     (a, b) => a.sourceUrl.localeCompare(b.sourceUrl) || a.href.localeCompare(b.href)
   );
+  report.oversizedHtml.sort((a, b) => b.bytes - a.bytes);
 
   return report;
 }
@@ -546,6 +563,7 @@ if (isCliEntry) {
       console.log(`Broken OG Image Assets:         ${nf.format(report.brokenOgImageAsset.length)}`);
       console.log(`Bad Text Tokens:                ${nf.format(report.badTextTokens.length)}`);
       console.log(`Broken Internal Links:          ${nf.format(report.brokenInternalLinks.length)}`);
+      console.log(`Oversized HTML (> 1 MiB):       ${nf.format(report.oversizedHtml.length)}`);
       console.log('='.repeat(65));
 
       const failures = hasAuditFailures(report);
@@ -624,6 +642,12 @@ if (isCliEntry) {
           console.error(`  - Broken Internal Links (${report.brokenInternalLinks.length}):`);
           report.brokenInternalLinks.slice(0, 5).forEach((l) =>
             console.error(`      ${l.sourceUrl} -> ${l.href}`)
+          );
+        }
+        if (report.oversizedHtml.length > 0) {
+          console.error(`  - Oversized HTML > ${nf.format(MAX_HTML_BYTES)} bytes (${report.oversizedHtml.length}):`);
+          report.oversizedHtml.slice(0, 5).forEach((o) =>
+            console.error(`      ${o.url}: ${nf.format(o.bytes)} bytes`)
           );
         }
         process.exit(1);

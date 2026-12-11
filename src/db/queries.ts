@@ -179,12 +179,19 @@ const VENUE_ENRICHED_SELECT = `
   FROM venues v
 `;
 
+/**
+ * Rating (only ever from a verifiable source), then an explicit name/id tiebreaker so listings
+ * never depend on SQLite's physical row order and stay identical between builds.
+ */
+export const VENUE_RATING_THEN_NAME_ORDER =
+  '(v.rating_score IS NOT NULL) DESC, v.rating_score DESC, v.name COLLATE NOCASE ASC, v.id ASC';
+
 export function listVenuesByCity(db: SqliteDatabase, citySlug: string): VenueRow[] {
   return db
     .prepare(
       `${VENUE_ENRICHED_SELECT}
        WHERE v.municipality_slug = ?
-       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, v.rating_score DESC`
+       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, ${VENUE_RATING_THEN_NAME_ORDER}`
     )
     .all(citySlug) as VenueRow[];
 }
@@ -193,7 +200,7 @@ export function listAllVenues(db: SqliteDatabase): VenueRow[] {
   return db
     .prepare(
       `${VENUE_ENRICHED_SELECT}
-       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, (v.rating_score IS NOT NULL) DESC, v.rating_score DESC`
+       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, ${VENUE_RATING_THEN_NAME_ORDER}`
     )
     .all() as VenueRow[];
 }
@@ -483,7 +490,7 @@ export function listVenuesByWoonplaats(db: SqliteDatabase, woonplaatsSlug: strin
     .prepare(
       `${VENUE_ENRICHED_SELECT}
        WHERE v.woonplaats_slug = ?
-       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, v.rating_score DESC`
+       ORDER BY (v.enrichment_tier = 'GOLD_STANDARD') DESC, ${VENUE_RATING_THEN_NAME_ORDER}`
     )
     .all(woonplaatsSlug) as VenueRow[];
 }

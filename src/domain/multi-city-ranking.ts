@@ -108,6 +108,16 @@ export function rankVenuesMultiCityRecommended(venues: VenueRow[]): VenueRow[] {
   return interleaved;
 }
 
+/**
+ * Province hubs show one page of recommended venues, spread across municipalities by the
+ * round-robin ranking. Every venue stays one click away through its municipality hub.
+ */
+export const PROVINCE_HIGHLIGHT_COUNT = 24;
+
+export function selectProvinceHighlights(venues: VenueRow[]): VenueRow[] {
+  return rankVenuesMultiCityRecommended(venues).slice(0, PROVINCE_HIGHLIGHT_COUNT);
+}
+
 export function rankVenuesByUserLocation(
   venues: VenueRow[],
   userLat: number,

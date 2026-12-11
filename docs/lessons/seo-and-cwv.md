@@ -42,11 +42,45 @@ Meanwhile, Astro 5 SSG builds (`pnpm build`) read **100% from local SQLite** (`d
 
 ---
 
-## Lesson 4: Never Ship `dist/` Without Running the 14-Invariant Post-Build Audit (`pnpm audit:seo`)
+## Lesson 4: Never Ship `dist/` Without Running the 15-Invariant Post-Build Audit (`pnpm audit:seo`)
 
 ### What Happened
 Unit tests on pure helpers and single-route template checks did not catch systemic static-build regressions across `4,862` generated HTML files (such as `/aanbieder` lacking JSON-LD, subtle HTML entity apostrophes in `'s-Gravendeel` breaking naive regex extractors, or unlinked intent pills).
 
 ### Prevention Rule (Mandatory)
 - Always run **`pnpm build && pnpm audit:seo`** ([`src/cli/audit-dist-seo.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/cli/audit-dist-seo.ts)) before `pnpm cf:deploy`.
-- The audit enforces zero missing/duplicate titles & descriptions, zero missing `<h1>` / JSON-LD / `og:image`, exact canonical & `sitemap.xml` parity, zero `undefined`/`NaN`/`[object Object]` tokens, and zero broken internal links across all `4,862` HTML files.
+- The audit enforces zero missing/duplicate titles & descriptions, zero missing `<h1>` / JSON-LD / `og:image`, exact canonical & `sitemap.xml` parity, zero `undefined`/`NaN`/`[object Object]` tokens, zero broken internal links, and no indexable HTML document above `MAX_HTML_BYTES` (1 MiB) across all `4,862` HTML files.
+
+---
+
+## Lesson 5: A 14.7 MB Homepage Is Invisible to Googlebot (2 MB HTML Fetch Limit)
+
+### What Happened
+The homepage passed every venue (~1,600 rows, including heavy Zwemwater.nl metadata) as Preact island props, twice (list + map). The HTML grew to **14.7 MB** with the `<h1>` at byte **7.29 MB**. Googlebot only reads the first 2 MB of an HTML response, so Google saw an almost empty homepage, and mobile visitors downloaded and parsed megabytes before they could interact. No audit measured page weight. Found via Google Search Console in Dec 2026.
+
+### Prevention Rule (Mandatory)
+- Never inline a full dataset as island props. Server-render the first page only and lazy-load the rest from a static JSON route with an explicit field allowlist (`selectHomepageInitialVenues` / `toHomepageVenue` in [`src/domain/homepage-venues.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/domain/homepage-venues.ts)). The homepage is now ~0.4 MB (36 KB gzipped).
+- `pnpm audit:seo` fails any indexable page above `MAX_HTML_BYTES` (1 MiB, half of Google's limit). Its first run also caught the province hubs, which rendered every venue as a full card (Noord-Holland: 285 cards, 1.77 MB, already live).
+- Hub pages show one page of recommended highlights (`selectProvinceHighlights`, 24 venues spread across municipalities), link every child hub for crawlers, and give mobile visitors shortcuts (near me via `HOMEPAGE_NEAR_ME_PATH`, largest municipalities). Province hubs went from up to 1.77 MB to ~0.19 MB. Never add `/page/2` pagination: thin pages compete for crawl budget.
+
+---
+
+## Lesson 6: Never Publish Ratings We Cannot Source (AggregateRating Policy & Trust)
+
+### What Happened
+All 673 star ratings were invented: 667 by hashing the venue name in the harvester and 6 hand-typed in the gold-standard seed. They were shown to visitors and emitted as `AggregateRating` review snippets. That violates Google's review-snippet policy (manual-action risk) and our North Star. Removing them also showed that listings were ordered by rating with no tiebreaker, so the order depended on SQLite row order, and that hard-coded `•` separators were left dangling in front of the first meta item.
+
+### Prevention Rule (Mandatory)
+- Ratings may only return together with a verifiable source. [`tests/domain/no-unsourced-ratings.test.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/tests/domain/no-unsourced-ratings.test.ts) guards the curated dataset, the build DB and `dist/`.
+- Every `ORDER BY` on a non-unique key ends with an explicit tiebreaker (`VENUE_RATING_THEN_NAME_ORDER` in [`src/db/queries.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/db/queries.ts)) so builds stay deterministic.
+- Do not offer UI controls (such as a rating sort) that cannot change anything for the current data.
+
+---
+
+## Lesson 7: Renaming Slugs Without 301s Turns Discovered URLs Into 404s
+
+### What Happened
+The Nov 2026 deduplication fixed municipalities and disambiguated Zwemwater.nl spot names, which changed venue URLs Google had already discovered. Google Search Console reported 64 URLs as "Not found (404)", wasting scarce crawl budget on a site with no backlinks.
+
+### Prevention Rule (Mandatory)
+- Any change to a published venue path adds an entry to [`src/data/legacy-url-redirects.json`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/data/legacy-url-redirects.json) (59 mappings today), served as a single-hop 301 by [`src/worker.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/worker.ts). [`tests/domain/legacy-redirects.test.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/tests/domain/legacy-redirects.test.ts) forbids chains and requires every target to exist in `dist/`.

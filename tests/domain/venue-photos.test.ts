@@ -85,7 +85,8 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
       'utf-8'
     );
     expect(searchIsland).toContain('Aanbevolen');
-    expect(searchIsland).toContain('Hoogste waardering ★');
+    // No rating sort while no venue has a sourced rating (see no-unsourced-ratings.test.ts)
+    expect(searchIsland).not.toContain('Hoogste waardering');
     expect(searchIsland).toContain('Kortste wachttijd les');
     expect(searchIsland).toContain('Watertemperatuur (Warmste)');
     expect(searchIsland).toContain('Zoutelektrolyse (Zoutwater)');
@@ -114,7 +115,8 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
       path.resolve(process.cwd(), 'src/pages/provincies/[provincie].astro'),
       'utf-8'
     );
-    expect(provAstro).toContain('prov-filter-pill');
+    // Province hubs show 24 highlights, so pills counting every venue would mislead (see province-hubs.test.ts)
+    expect(provAstro).not.toContain('prov-filter-pill');
     expect(provAstro).not.toContain('ListingMapIsland');
   });
 });

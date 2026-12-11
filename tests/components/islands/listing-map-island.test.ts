@@ -190,7 +190,8 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
       'utf-8'
     );
 
-    expect(indexAstroSrc).toContain('<ListingMapIsland client:load venues={venues} />');
+    // Only the first 24 pins are inlined; the full dataset is lazily loaded (see homepage-venues.test.ts)
+    expect(indexAstroSrc).toContain('<ListingMapIsland client:load venues={initialMapVenues} />');
     expect(mapIslandSrc).toContain('zwemkaart:map-hover-venue');
     expect(mapIslandSrc).toContain('zwemkaart:map-select-venue');
     expect(mapIslandSrc).toContain('zwemkaart:focus-venue');

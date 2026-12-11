@@ -157,6 +157,40 @@ describe('Cloudflare Worker Edge API & Asset Routing', () => {
     expect(res.headers.get('Location')).toBe('https://zwemkaart.nl/steden');
   });
 
+  // Venue URLs renamed in the Nov 2026 dedup (municipality corrections / disambiguated spots) kept
+  // returning 404 in Google Search Console. They must 301 to the current page so links and signals carry over.
+  it('redirects a renamed venue URL permanently (301) to its current page', async () => {
+    const { env } = createMockEnv();
+    const req = new Request('https://zwemkaart.nl/zwembad/utrecht/maarsseveense-plassen-strandbad', { method: 'GET' });
+    const res = await worker.fetch(req, env);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe(
+      'https://zwemkaart.nl/zwembad/stichtse-vecht/maarsseveense-plassen-strandbad'
+    );
+    expect(env.ASSETS?.fetch).not.toHaveBeenCalled();
+  });
+
+  it('collapses www + http + trailing slash + renamed venue into a single 301 hop', async () => {
+    const { env } = createMockEnv();
+    const req = new Request('http://www.zwemkaart.nl/zwembad/heiloo/egmond-38530/', { method: 'GET' });
+    const res = await worker.fetch(req, env);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe(
+      'https://zwemkaart.nl/zwembad/bergen-nh/egmond-boulevard-emmastraat'
+    );
+  });
+
+  it('keeps the query string when redirecting a renamed venue URL', async () => {
+    const { env } = createMockEnv();
+    const req = new Request('https://zwemkaart.nl/zwembad/velsen/ijmuiden?utm_source=test', { method: 'GET' });
+    const res = await worker.fetch(req, env);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://zwemkaart.nl/steden/velsen?utm_source=test');
+  });
+
   it('delegates canonical HTTPS requests to env.ASSETS.fetch with HSTS and nosniff security headers', async () => {
     const { env } = createMockEnv();
     const req = new Request('https://zwemkaart.nl/zwembad/amsterdam/noorderparkbad', { method: 'GET' });

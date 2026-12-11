@@ -9,6 +9,7 @@ import { listAllVenues } from '../db/queries';
 import { buildItemListJsonLd } from '../domain/seo-aggregator';
 import { rankVenuesMultiCityRecommended } from '../domain/multi-city-ranking';
 import { parseVenuePhotos } from '../domain/venue-photos';
+import { HOMEPAGE_VENUES_DATA_PATH, selectHomepageInitialVenues } from '../domain/homepage-venues';
 
 const db = getBuildDatabase();
 const venues = listAllVenues(db);
@@ -33,6 +34,10 @@ const topCities = db
   )
   .all() as Array<{ slug: string; name: string; venue_count: number }>;
 db.close();
+
+// Only the first page is server-rendered; the islands lazy-load the full dataset (keeps HTML small
+// for Googlebot's 2 MB fetch limit and for mobile visitors).
+const { listVenues: initialListVenues, mapVenues: initialMapVenues } = selectHomepageInitialVenues(venues);
 
 const featuredForSeo = rankVenuesMultiCityRecommended(venues).slice(0, 24);
 const homeItemListJsonLd = buildItemListJsonLd({
@@ -234,10 +239,15 @@ const homeJsonLd = {
   <main class="w-full max-w-[1600px] mx-auto px-4 md:px-8 py-6 flex-1">
     <div class="flex flex-col lg:flex-row gap-8 items-start">
       <div class="w-full lg:w-[58%]">
-        <SearchAndFilterIsland client:load venues={venues} />
+        <SearchAndFilterIsland
+          client:load
+          initialVenues={initialListVenues}
+          totalVenueCount={venues.length}
+          venuesDataUrl={HOMEPAGE_VENUES_DATA_PATH}
+        />
       </div>
       <aside aria-label="Interactieve Kaart" class="w-full lg:w-[42%] lg:sticky lg:top-36">
-        <ListingMapIsland client:load venues={venues} />
+        <ListingMapIsland client:load venues={initialMapVenues} />
       </aside>
     </div>
 

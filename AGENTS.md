@@ -58,7 +58,7 @@ pnpm build
 pnpm audit:seo
 ```
 
-Deploy only after `pnpm audit:seo` passes all 14 post-build checks across `dist/` and `dist/sitemap.xml`:
+Deploy only after `pnpm audit:seo` passes all 15 post-build checks (including the 1 MiB HTML weight budget) across `dist/` and `dist/sitemap.xml`:
 
 ```bash
 pnpm cf:deploy

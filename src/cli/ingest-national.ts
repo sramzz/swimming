@@ -54,7 +54,7 @@ interface CuratedPoolRecord {
   google_maps_route_url: string;
   official_website_url: string;
   official_tickets_url?: string | null;
-  rating_score: number;
+  rating_score: number | null;
   rating_count: number;
   min_single_price_cents: number;
   featured_badge_nl?: string | null;

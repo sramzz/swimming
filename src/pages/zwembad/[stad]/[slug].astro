@@ -141,6 +141,9 @@ const { title: pageTitle, description: pageDescription } = buildVenuePageSeoMeta
   municipalityName
 );
 
+// Separators in the meta row render only between items, never in front of the first one
+const hasRating = venue.rating_score !== null && venue.rating_count > 0;
+
 const venueJsonLd = buildVenueJsonLd({
   name: venue.name,
   slug: venue.slug,
@@ -251,7 +254,7 @@ const breadcrumbJsonLd = {
             : venue.name}
         </h1>
         <div class="flex flex-wrap items-center gap-y-2 gap-x-3 mt-2 text-sm text-text-muted">
-          {venue.rating_score && (
+          {hasRating && (
             <span class="flex items-center font-bold text-text-charcoal">
               <span class="text-amber-500 mr-1">★</span>
               {venue.rating_score} ({venue.rating_count} reviews)
@@ -259,7 +262,7 @@ const breadcrumbJsonLd = {
           )}
           {venue.municipal_keurmerk_label && (
             <>
-              <span>•</span>
+              {hasRating && <span aria-hidden="true">•</span>}
               <span class="inline-flex items-center gap-1 text-primary font-semibold">
                 <span>✓</span>
                 {venue.municipal_keurmerk_label}
@@ -268,7 +271,7 @@ const breadcrumbJsonLd = {
           )}
           {venue.is_nrz_licensed === 1 && (
             <>
-              <span>•</span>
+              {(hasRating || venue.municipal_keurmerk_label) && <span aria-hidden="true">•</span>}
               <span>Officiële KNZB &amp; NRZ Zwemlesaanbieder</span>
             </>
           )}
