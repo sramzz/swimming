@@ -30,7 +30,8 @@ function createMockEnv(): { env: Env; runMock: ReturnType<typeof vi.fn>; allMock
   };
 
   const assetsMock = {
-    fetch: vi.fn().mockResolvedValue(new Response('<html>Static Asset</html>', { status: 200 })),
+    // A fresh Response per call, like the real binding: a body can only be read once
+    fetch: vi.fn(() => Promise.resolve(new Response('<html>Static Asset</html>', { status: 200 }))),
   };
 
   return {
@@ -202,5 +203,67 @@ describe('Cloudflare Worker Edge API & Asset Routing', () => {
     expect(env.ASSETS?.fetch).toHaveBeenCalled();
     expect(res.headers.get('Strict-Transport-Security')).toContain('max-age=31536000');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+});
+
+// Venues keep moving municipality (and Zwemwater.nl spots get renamed) when the data is corrected. Instead of a
+// hand-made map per Search Console report, the Worker looks the venue up in the build's venue index.
+describe('Cloudflare Worker: general redirect for moved venue pages', () => {
+  const INDEX: Array<[string, string, string | null]> = [
+    ['dronten', 'riviera-beach-zuid', '39095'],
+    ['den-helder', 'julianadorp-zanddijk-39322', '39322'],
+  ];
+
+  function createAssetsEnv(options: { indexAvailable?: boolean } = {}) {
+    const indexAvailable = options.indexAvailable ?? true;
+    const currentPaths = new Set(INDEX.map(([city, slug]) => `/zwembad/${city}/${slug}`));
+    const fetchMock = vi.fn((input: Request | string) => {
+      const { pathname } = new URL(typeof input === 'string' ? input : input.url);
+      if (pathname === '/data/venue-paths.json' && indexAvailable) {
+        return Promise.resolve(new Response(JSON.stringify(INDEX), { status: 200 }));
+      }
+      if (currentPaths.has(pathname)) {
+        return Promise.resolve(new Response('<html>Venue</html>', { status: 200 }));
+      }
+      return Promise.resolve(new Response('<html>Niet gevonden</html>', { status: 404 }));
+    });
+    const { env } = createMockEnv();
+    return { env: { ...env, ASSETS: { fetch: fetchMock } } satisfies Env, fetchMock };
+  }
+
+  it('redirects a venue that moved municipality permanently (301) to its current page', async () => {
+    const { env } = createAssetsEnv();
+    const res = await worker.fetch(new Request('https://zwemkaart.nl/zwembad/elburg/riviera-beach-zuid'), env);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://zwemkaart.nl/zwembad/dronten/riviera-beach-zuid');
+  });
+
+  it('collapses http + www + trailing slash + renamed spot into a single 301 hop', async () => {
+    const { env } = createAssetsEnv();
+    const res = await worker.fetch(new Request('http://www.zwemkaart.nl/zwembad/den-helder/julianadorp-39322/'), env);
+
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://zwemkaart.nl/zwembad/den-helder/julianadorp-zanddijk-39322');
+  });
+
+  it('serves current venue pages without redirecting, loading the index once', async () => {
+    const { env, fetchMock } = createAssetsEnv();
+    const first = await worker.fetch(new Request('https://zwemkaart.nl/zwembad/dronten/riviera-beach-zuid'), env);
+    const second = await worker.fetch(new Request('https://zwemkaart.nl/zwembad/den-helder/julianadorp-zanddijk-39322'), env);
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    const indexLoads = fetchMock.mock.calls.filter(([input]) =>
+      new URL(typeof input === 'string' ? input : input.url).pathname === '/data/venue-paths.json'
+    );
+    expect(indexLoads).toHaveLength(1);
+  });
+
+  it('falls back to the normal not-found page when the venue index is unavailable', async () => {
+    const { env } = createAssetsEnv({ indexAvailable: false });
+    const res = await worker.fetch(new Request('https://zwemkaart.nl/zwembad/elburg/riviera-beach-zuid'), env);
+
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe('<html>Niet gevonden</html>');
   });
 });

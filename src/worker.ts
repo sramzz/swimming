@@ -1,4 +1,10 @@
 import { resolveLegacyRedirect } from './domain/legacy-redirects';
+import {
+  createMovedVenueResolver,
+  isVenuePagePath,
+  parseVenuePathTuples,
+  type MovedVenueResolver,
+} from './domain/moved-venue-redirects';
 
 export interface Env {
   DB: {
@@ -250,6 +256,30 @@ const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+/** Built by src/pages/data/venue-paths.json.ts from the same venue rows as the venue pages. */
+const VENUE_PATH_INDEX = '/data/venue-paths.json';
+const movedVenueResolvers = new WeakMap<object, Promise<MovedVenueResolver | null>>();
+
+/** Loads the venue index once per assets binding; a failed load is retried on a later request. */
+async function loadMovedVenueResolver(env: Env, origin: string): Promise<MovedVenueResolver | null> {
+  const assets = env.ASSETS;
+  if (!assets) return null;
+
+  let pending = movedVenueResolvers.get(assets);
+  if (!pending) {
+    pending = assets
+      .fetch(new Request(new URL(VENUE_PATH_INDEX, origin)))
+      .then(async (res) => (res.ok ? parseVenuePathTuples(await res.json()) : null))
+      .then((tuples) => (tuples ? createMovedVenueResolver(tuples) : null))
+      .catch(() => null);
+    movedVenueResolvers.set(assets, pending);
+  }
+
+  const resolver = await pending;
+  if (!resolver) movedVenueResolvers.delete(assets);
+  return resolver;
+}
+
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
@@ -274,10 +304,14 @@ export default {
     const isWww = url.hostname === 'www.zwemkaart.nl';
     const hasTrailingSlash = url.pathname.length > 1 && url.pathname.endsWith('/');
     const pathWithoutSlash = hasTrailingSlash ? url.pathname.replace(/\/+$/, '') : url.pathname;
-    const legacyTarget = resolveLegacyRedirect(pathWithoutSlash);
+    const legacyTarget =
+      resolveLegacyRedirect(pathWithoutSlash) ??
+      (isVenuePagePath(pathWithoutSlash)
+        ? ((await loadMovedVenueResolver(env, url.origin))?.(pathWithoutSlash) ?? null)
+        : null);
 
     // Single-hop 301 Permanent Redirect: enforce HTTPS, canonical apex host, drop-trailing-slash,
-    // and move renamed (legacy) venue URLs to their current page
+    // and move renamed (legacy) or moved venue URLs to their current page
     if (needsHttps || isWww || hasTrailingSlash || legacyTarget) {
       const canonicalUrl = new URL(url.toString());
       if (needsHttps || isWww) {
