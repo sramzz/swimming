@@ -84,13 +84,14 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
           totalVenues: 1,
           saltWaterCount: 0,
           cheapestSinglePriceCents: 500,
-          cheapestVenueName: 'Zwembad De Vlecke',
           shortestWaitlistWeeks: 2,
         },
         { isWoonplaats: true, municipalityName: 'Ameland' }
       );
       expect(summary).toContain('In Buren (Ameland) zijn er 1 zwemlocaties');
-      expect(summary).toContain('Zwemdiploma A in Buren (Ameland) bedraagt momenteel circa 2 weken');
+      expect(summary).toContain(
+        'Indicatie: de kortste wachttijd voor Zwemdiploma A in Buren (Ameland) is ca. 2 weken (niet gecontroleerd).'
+      );
     });
 
     it('disambiguates buildCityIntentSeoMeta for sub-woonplaatsen in title and description while keeping h1 clean', () => {
@@ -111,16 +112,16 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       totalVenues: 4,
       saltWaterCount: 2,
       cheapestSinglePriceCents: 650,
-      cheapestVenueName: 'Sportfondsenbad Amsterdam-Oost',
       shortestWaitlistWeeks: 4,
     });
     expect(summary).toContain('In Amsterdam zijn er 4 zwemlocaties');
-    expect(summary).toContain('€ 6,50 bij Sportfondsenbad Amsterdam-Oost');
+    expect(summary).toContain('Een los entreekaartje kost ca. € 6,50 (indicatie, niet gecontroleerd).');
+    expect(summary).not.toContain('momenteel');
     expect(summary).toContain('2 zwembaden met huidvriendelijke zoutelektrolyse');
     expect(summary).toContain('4 weken');
   });
 
-  it('builds valid Schema.org PublicSwimmingPool JSON-LD with images, sameAs, and free access flag', () => {
+  it('builds valid Schema.org PublicSwimmingPool JSON-LD with images, sameAs, and no offers', () => {
     const ld = buildVenueJsonLd({
       name: 'Zwemcentrum De Mirandabad',
       slug: 'de-mirandabad',
@@ -132,7 +133,7 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       lng: 4.9021,
       ratingScore: 4.92,
       ratingCount: 312,
-      minPriceCents: 820,
+      isAccessibleForFree: false,
       waterTreatment: 'SALT_ELECTROLYSIS',
       images: ['/images/venues/official/de-mirandabad.webp'],
       description: 'Subtropisch zwembad in Amsterdam Zuid.',
@@ -145,6 +146,10 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
     expect(ld.image).toEqual(['https://zwemkaart.nl/images/venues/official/de-mirandabad.webp']);
     expect(ld.sameAs).toBe('https://www.amsterdam.nl/demirandabad/');
     expect(ld.isAccessibleForFree).toBe(false);
+    expect(ld).not.toHaveProperty('offers');
+    expect(ld.amenityFeature).toEqual([
+      { '@type': 'LocationFeatureSpecification', name: 'Waterbehandeling', value: 'Zoutelektrolyse' },
+    ]);
   });
 
   it('builds Schema.org ItemList JSON-LD and rich Dutch city intent SEO metadata', () => {
@@ -167,6 +172,94 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
     expect(intentMeta.title).toContain('Banenzwemmen in Amsterdam');
     expect(intentMeta.h1).toBe('Banenzwemmen in Amsterdam');
     expect(intentMeta.description).toContain('12 zwembaden');
+  });
+
+  describe('only sourced claims in meta text and structured data', () => {
+    const base = {
+      name: 'Testbad',
+      slug: 'testbad',
+      citySlug: 'utrecht',
+      cityName: 'Utrecht',
+      streetAddress: null,
+      postcode: null,
+      lat: 52,
+      lng: 5,
+      ratingScore: null,
+      ratingCount: 0,
+      isAccessibleForFree: null,
+      waterTreatment: 'TRADITIONAL_CHLORINE',
+    };
+
+    it('uses the exact pool and open-water venue descriptions', () => {
+      const venue = { name: 'Testbad', street_address: 'Kade 1', woonplaats_name: 'Utrecht' };
+      expect(buildVenuePageSeoMeta({ ...venue, venue_type: 'INDOOR_ONLY' }, 'Utrecht').description).toBe(
+        'Banenzwemmen, openingstijden, entreeprijzen en zwemles bij Testbad (Utrecht), gevestigd aan Kade 1 in Utrecht. Met indicatieve tijden en prijzen en een directe link naar de website van het zwembad.'
+      );
+      expect(buildVenuePageSeoMeta({ ...venue, venue_type: 'OPEN_WATER_NATURAL' }, 'Utrecht').description).toBe(
+        'Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van Testbad (Utrecht), gevestigd aan Kade 1 in Utrecht, met gegevens van Zwemwater.nl.'
+      );
+    });
+
+    it('uses the exact zwemles and buitenwater facet descriptions', () => {
+      expect(buildCityIntentSeoMeta('Utrecht', 'zwemles', 3).description).toBe(
+        'Vergelijk 3 zwembaden en zwemscholen voor Zwem-ABC in Utrecht, met indicaties van wachttijden en lestarieven.'
+      );
+      expect(buildCityIntentSeoMeta('Utrecht', 'buitenwater', 3).description).toBe(
+        'Ontdek 3 zwemwaterlocaties en buitenbaden in Utrecht, met waarschuwingen en waterkwaliteit van Zwemwater.nl.'
+      );
+    });
+
+    it.each([0, null])(
+      'omits the price and wait sentences when there is no price and the wait is %s',
+      (shortestWaitlistWeeks) => {
+        const summary = buildCitySeoSummaryNl({
+          cityName: 'Utrecht',
+          totalVenues: 2,
+          saltWaterCount: 0,
+          cheapestSinglePriceCents: null,
+          shortestWaitlistWeeks,
+        });
+        expect(summary).not.toContain('entreekaartje');
+        expect(summary).not.toContain('wachttijd');
+        expect(summary).not.toContain('momenteel');
+      }
+    );
+
+    it('emits no offers, free-access claim, amenity or image by default', () => {
+      const ld = buildVenueJsonLd({ ...base, images: [] });
+      expect(ld).not.toHaveProperty('offers');
+      expect(ld).not.toHaveProperty('isAccessibleForFree');
+      expect(ld).not.toHaveProperty('amenityFeature');
+      expect(ld).not.toHaveProperty('image');
+    });
+
+    it('emits sourced free access', () => {
+      expect(buildVenueJsonLd({ ...base, isAccessibleForFree: true }).isAccessibleForFree).toBe(true);
+    });
+
+    it.each([
+      ['SALT_ELECTROLYSIS', 'Zoutelektrolyse'],
+      ['UV_LOW_CHLORINE', 'UV / chloorarm'],
+      ['NATURAL_UNTREATED', 'Natuurwater (onbehandeld)'],
+    ])('names the %s water treatment', (waterTreatment, value) => {
+      expect(buildVenueJsonLd({ ...base, waterTreatment }).amenityFeature).toEqual([
+        { '@type': 'LocationFeatureSpecification', name: 'Waterbehandeling', value },
+      ]);
+    });
+
+    it('keeps allowlisted ItemList images absolute and drops stock ones', () => {
+      const itemList = buildItemListJsonLd({
+        name: 'Lijst',
+        url: '/steden/utrecht',
+        items: [
+          { name: 'Stock', url: '/a', image: '/images/venues/lanes-25m-1.webp' },
+          { name: 'Echt', url: '/b', image: '/images/venues/official/tikibad-duinrell.webp' },
+        ],
+      });
+      const [stock, real] = itemList.itemListElement as Array<Record<string, unknown>>;
+      expect(stock).not.toHaveProperty('image');
+      expect(real.image).toBe('https://zwemkaart.nl/images/venues/official/tikibad-duinrell.webp');
+    });
   });
 
   describe('buildVenuePageSeoMeta', () => {
@@ -205,7 +298,9 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
 
       expect(langelilleMeta.description).toContain('De Driesprong (Langelille)');
       expect(langelilleMeta.description).toContain('gevestigd aan Langelilleweg , Langelille');
-      expect(langelilleMeta.description).toContain('in Langelille (Gemeente Weststellingwerf).');
+      expect(langelilleMeta.description).toContain(
+        'in Langelille (Gemeente Weststellingwerf), met gegevens van Zwemwater.nl.'
+      );
       expect(zoetermeerMeta.description).not.toBe(langelilleMeta.description);
     });
 
@@ -253,7 +348,9 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       );
 
       expect(openWater.title).toContain('Zwemwaterkwaliteit, Blauwalg & Voorzieningen');
-      expect(openWater.description).toContain('officiële zwemwaterkwaliteit, blauwalg-status, voorzieningen');
+      expect(openWater.description).toBe(
+        'Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van Het Blauwe Meer (Dwingeloo) in Dwingeloo (Gemeente Westerveld), met gegevens van Zwemwater.nl.'
+      );
       expect(openWater.description).not.toContain('banenzwemmen tijden');
 
       const pool = buildVenuePageSeoMeta(
@@ -267,7 +364,7 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       );
 
       expect(pool.title).toContain('Prijzen, Banenzwemmen & Zwemles');
-      expect(pool.description).toContain('entreeprijzen, banenzwemmen tijden, watertemperatuur en Zwem-ABC wachttijden');
+      expect(pool.description).toContain('openingstijden, entreeprijzen en zwemles');
       expect(pool.description).not.toContain('blauwalg-status');
     });
 

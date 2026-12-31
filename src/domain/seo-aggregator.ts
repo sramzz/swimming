@@ -1,4 +1,5 @@
 import type { VenueRow } from '../db/queries';
+import { isStockPhotoUrl } from './venue-photos';
 
 export type CityIntent = 'banenzwemmen' | 'zwemles' | 'buitenwater';
 export const CITY_INTENTS: readonly CityIntent[] = ['banenzwemmen', 'zwemles', 'buitenwater'] as const;
@@ -59,7 +60,6 @@ export interface CitySeoSummaryInput {
   totalVenues: number;
   saltWaterCount: number;
   cheapestSinglePriceCents: number | null;
-  cheapestVenueName: string | null;
   shortestWaitlistWeeks: number | null;
 }
 
@@ -72,15 +72,15 @@ export function buildCitySeoSummaryNl(
     `In ${displayName} zijn er ${input.totalVenues} zwemlocaties (waaronder ${input.saltWaterCount} zwembaden met huidvriendelijke zoutelektrolyse).`,
   ];
 
-  if (input.cheapestSinglePriceCents !== null && input.cheapestVenueName) {
+  if (input.cheapestSinglePriceCents !== null) {
     parts.push(
-      `Een los entreekaartje begint vanaf ${formatEuroCentsNl(input.cheapestSinglePriceCents)} bij ${input.cheapestVenueName}.`
+      `Een los entreekaartje kost ca. ${formatEuroCentsNl(input.cheapestSinglePriceCents)} (indicatie, niet gecontroleerd).`
     );
   }
 
-  if (input.shortestWaitlistWeeks !== null) {
+  if (input.shortestWaitlistWeeks !== null && input.shortestWaitlistWeeks > 0) {
     parts.push(
-      `De kortste wachttijd voor Zwemdiploma A in ${displayName} bedraagt momenteel circa ${input.shortestWaitlistWeeks} weken.`
+      `Indicatie: de kortste wachttijd voor Zwemdiploma A in ${displayName} is ca. ${input.shortestWaitlistWeeks} weken (niet gecontroleerd).`
     );
   }
 
@@ -98,7 +98,8 @@ export interface VenueJsonLdInput {
   lng: number;
   ratingScore: number | null;
   ratingCount: number;
-  minPriceCents: number | null;
+  /** Sourced only (Zwemwater.nl); null when unknown. */
+  isAccessibleForFree: boolean | null;
   waterTreatment: string;
   images?: string[];
   description?: string | null;
@@ -127,7 +128,7 @@ export interface VenueJsonLdOutput {
     latitude: number;
     longitude: number;
   };
-  amenityFeature: Array<{
+  amenityFeature?: Array<{
     '@type': string;
     name: string;
     value: string;
@@ -138,12 +139,14 @@ export interface VenueJsonLdOutput {
     reviewCount: number;
     bestRating: number;
   };
-  offers?: {
-    '@type': string;
-    priceCurrency: string;
-    price: string;
-  };
 }
+
+/** TRADITIONAL_CHLORINE is the ingest default, not a sourced fact, so it has no label. */
+const SOURCED_WATER_TREATMENT_NL: ReadonlyMap<string, string> = new Map([
+  ['SALT_ELECTROLYSIS', 'Zoutelektrolyse'],
+  ['UV_LOW_CHLORINE', 'UV / chloorarm'],
+  ['NATURAL_UNTREATED', 'Natuurwater (onbehandeld)'],
+]);
 
 function toAbsoluteZwemkaartUrl(urlOrPath: string): string {
   if (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')) {
@@ -168,14 +171,14 @@ export function buildVenueJsonLd(input: VenueJsonLdInput): VenueJsonLdOutput {
       latitude: input.lat,
       longitude: input.lng,
     },
-    amenityFeature: [
-      {
-        '@type': 'LocationFeatureSpecification',
-        name: 'Waterbehandeling',
-        value: input.waterTreatment === 'SALT_ELECTROLYSIS' ? 'Zoutelektrolyse' : 'Chloor / Natuurwater',
-      },
-    ],
   };
+
+  const waterTreatmentNl = SOURCED_WATER_TREATMENT_NL.get(input.waterTreatment);
+  if (waterTreatmentNl) {
+    output.amenityFeature = [
+      { '@type': 'LocationFeatureSpecification', name: 'Waterbehandeling', value: waterTreatmentNl },
+    ];
+  }
 
   if (input.images && input.images.length > 0) {
     output.image = input.images.map(toAbsoluteZwemkaartUrl);
@@ -186,8 +189,8 @@ export function buildVenueJsonLd(input: VenueJsonLdInput): VenueJsonLdOutput {
   if (input.officialWebsiteUrl) {
     output.sameAs = input.officialWebsiteUrl;
   }
-  if (input.minPriceCents !== null) {
-    output.isAccessibleForFree = input.minPriceCents === 0;
+  if (input.isAccessibleForFree !== null) {
+    output.isAccessibleForFree = input.isAccessibleForFree;
   }
 
   if (input.streetAddress) {
@@ -203,14 +206,6 @@ export function buildVenueJsonLd(input: VenueJsonLdInput): VenueJsonLdOutput {
       ratingValue: input.ratingScore,
       reviewCount: input.ratingCount,
       bestRating: 5,
-    };
-  }
-
-  if (input.minPriceCents !== null) {
-    output.offers = {
-      '@type': 'Offer',
-      priceCurrency: 'EUR',
-      price: (input.minPriceCents / 100).toFixed(2),
     };
   }
 
@@ -235,7 +230,7 @@ export function buildItemListJsonLd(input: ItemListJsonLdInput): Record<string, 
       position: idx + 1,
       name: item.name,
       url: toAbsoluteZwemkaartUrl(item.url),
-      ...(item.image ? { image: toAbsoluteZwemkaartUrl(item.image) } : {}),
+      ...(item.image && !isStockPhotoUrl(item.image) ? { image: toAbsoluteZwemkaartUrl(item.image) } : {}),
     })),
   };
 }
@@ -264,14 +259,14 @@ export function buildCityIntentSeoMeta(
     return {
       title: `Zwemles A/B/C in ${displayName} (${venueCount} aanbieders & wachttijden) | Zwemkaart.nl`,
       h1: `Zwemles A/B/C in ${cityName}`,
-      description: `Vergelijk ${venueCount} erkende zwemscholen en gemeentebaden voor Zwem-ABC in ${displayName}. Bekijk actuele wachtlijsten in weken en maandtarieven.`,
+      description: `Vergelijk ${venueCount} zwembaden en zwemscholen voor Zwem-ABC in ${displayName}, met indicaties van wachttijden en lestarieven.`,
     };
   }
   if (intent === 'buitenwater') {
     return {
       title: `Buitenzwemmen & Natuurwater in ${displayName} (${venueCount} locaties) | Zwemkaart.nl`,
       h1: `Buitenzwemmen & Natuurwater in ${cityName}`,
-      description: `Ontdek ${venueCount} officiële Rijkswaterstaat zwemwaterlocaties en buitenbaden in ${displayName}. Bekijk actuele waarschuwingen, blauwalg-controles en informatieborden.`,
+      description: `Ontdek ${venueCount} zwemwaterlocaties en buitenbaden in ${displayName}, met waarschuwingen en waterkwaliteit van Zwemwater.nl.`,
     };
   }
   return {
@@ -316,8 +311,8 @@ export function buildVenuePageSeoMeta(
     : '';
 
   const description = isOpenWater
-    ? `Bekijk de officiële zwemwaterkwaliteit, blauwalg-status, voorzieningen en locatie van ${qualifiedVenueName}${addressPart} in ${placeInText}.`
-    : `Bekijk actuele entreeprijzen, banenzwemmen tijden, watertemperatuur en Zwem-ABC wachttijden bij ${qualifiedVenueName}${addressPart} in ${placeInText}.`;
+    ? `Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van ${qualifiedVenueName}${addressPart} in ${placeInText}, met gegevens van Zwemwater.nl.`
+    : `Banenzwemmen, openingstijden, entreeprijzen en zwemles bij ${qualifiedVenueName}${addressPart} in ${placeInText}. Met indicatieve tijden en prijzen en een directe link naar de website van het zwembad.`;
 
   return { title, description };
 }

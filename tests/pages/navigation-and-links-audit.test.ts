@@ -162,7 +162,7 @@ describe('Phase 2 (Tasks 7.4–7.6): Full Navigation, Header Controls, B2B Porta
         lng: venue!.lng,
         ratingScore: venue!.rating_score,
         ratingCount: venue!.rating_count,
-        minPriceCents: venue!.min_single_price_cents,
+        isAccessibleForFree: null,
         waterTreatment: venue!.primary_water_treatment,
       });
 

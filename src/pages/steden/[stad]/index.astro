@@ -106,7 +106,6 @@ const summaryNl = buildCitySeoSummaryNl(
     totalVenues: venues.length,
     saltWaterCount: venues.filter((v) => v.primary_water_treatment === 'SALT_ELECTROLYSIS').length,
     cheapestSinglePriceCents: cheapest?.min_single_price_cents ?? null,
-    cheapestVenueName: cheapest?.name ?? null,
     shortestWaitlistWeeks: 4,
   },
   { isWoonplaats: kind === 'woonplaats', municipalityName }

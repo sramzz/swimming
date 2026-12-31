@@ -41,7 +41,7 @@ describe('Static Page & Sitemap Data Generation', () => {
       lng: miranda!.lng,
       ratingScore: miranda!.rating_score,
       ratingCount: miranda!.rating_count,
-      minPriceCents: miranda!.min_single_price_cents,
+      isAccessibleForFree: null,
       waterTreatment: miranda!.primary_water_treatment,
     });
     expect(jsonLd.url).toBe('https://zwemkaart.nl/zwembad/amsterdam/de-mirandabad');
