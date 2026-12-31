@@ -165,12 +165,12 @@ export function isExplicitlyFreeAccess(feeText: string | null): boolean {
   return FREE_ACCESS_PATTERN.test(text) && !ACCESS_RESTRICTION_PATTERN.test(text);
 }
 
-const PAID_PARKING_PATTERN = /betaald\s+parkeren|parkeren\s+(?:is\s+)?betaald/g;
+const NOT_PAID_ENTRY_PATTERN = /betaald\s+parkeren|parkeren\s+(?:is\s+)?betaald|(?:gratis|vrije)\s+entree/g;
 const PAID_ENTRY_PATTERN = /(?<!on)betaald|betaling|entree|kaartje/;
 
 /** True when the Zwemwater.nl fee text says entry costs money; paid parking alone does not count. */
 export function isPaidEntryFeeText(feeText: string | null): boolean {
-  const text = (feeText ?? '').toLowerCase().replace(PAID_PARKING_PATTERN, '');
+  const text = (feeText ?? '').toLowerCase().replace(NOT_PAID_ENTRY_PATTERN, '');
   return PAID_ENTRY_PATTERN.test(text);
 }
 

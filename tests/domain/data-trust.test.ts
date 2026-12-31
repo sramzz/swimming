@@ -392,6 +392,8 @@ describe('isPaidEntryFeeText', () => {
     'Openbaar-onbetaald, maar betaald parkeren',
     'Toegang gratis. Let op: betaald parkeren',
     'Parkeren is betaald',
+    'Gratis entree',
+    'Vrije entree, betaald parkeren',
     'OPENBAAR ONBETAALD',
     'Alleen voor campinggasten',
     'Openbaar',
