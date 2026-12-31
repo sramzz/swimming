@@ -277,7 +277,7 @@ export function buildCityIntentSeoMeta(
 }
 
 export function buildVenuePageSeoMeta(
-  venue: Pick<VenueRow, 'name' | 'venue_type' | 'street_address' | 'woonplaats_name'>,
+  venue: Pick<VenueRow, 'name' | 'venue_type' | 'street_address' | 'woonplaats_name' | 'zwemwater_metadata_json'>,
   municipalityName: string
 ): { title: string; description: string } {
   const trimmedVenueName = venue.name.trim();
@@ -310,8 +310,14 @@ export function buildVenuePageSeoMeta(
     ? `, gevestigd aan ${venue.street_address.trim()}`
     : '';
 
+  const openWaterSubject = `${qualifiedVenueName}${addressPart} in ${placeInText}`;
+  // Name Zwemwater.nl as the source only when we hold its data for this venue.
+  const openWaterDescription = venue.zwemwater_metadata_json
+    ? `Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van ${openWaterSubject}, met gegevens van Zwemwater.nl.`
+    : `Locatie en voorzieningen van ${openWaterSubject}.`;
+
   const description = isOpenWater
-    ? `Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van ${qualifiedVenueName}${addressPart} in ${placeInText}, met gegevens van Zwemwater.nl.`
+    ? openWaterDescription
     : `Banenzwemmen, openingstijden, entreeprijzen en zwemles bij ${qualifiedVenueName}${addressPart} in ${placeInText}. Met indicatieve tijden en prijzen en een directe link naar de website van het zwembad.`;
 
   return { title, description };

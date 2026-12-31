@@ -510,7 +510,9 @@ const breadcrumbJsonLd = {
           <div class={`flex items-center justify-between gap-4 pb-6 ${highlights.length > 0 ? 'border-b border-border-hairline' : ''}`}>
             <div>
               <h2 class="text-xl md:text-2xl font-extrabold text-text-charcoal">
-                {isOpenWater ? 'Officiële zwemwaterlocatie (Zwemwater.nl)' : venueTypeLabelNl(venue.venue_type)}
+                {isOpenWater && zwemwaterMeta
+                  ? 'Officiële zwemwaterlocatie (Zwemwater.nl)'
+                  : venueTypeLabelNl(venue.venue_type)}
               </h2>
               {venue.operator_name && (
                 <p class="text-sm text-text-muted mt-1">Beheerd door {venue.operator_name}</p>
@@ -773,7 +775,7 @@ const breadcrumbJsonLd = {
         )}
 
         {/* DEDICATED SECTION FOR OPEN WATER: Officiële Zwemwater.nl Locatie-informatie, Restricties & Informatiebord */}
-        {isOpenWater && (
+        {isOpenWater && zwemwaterMeta && (
           <section id="zwemwater-dossier" class="pt-8">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>

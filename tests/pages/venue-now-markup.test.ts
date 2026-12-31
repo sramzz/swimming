@@ -109,3 +109,28 @@ describe('hydrateVenueNow', () => {
     expect(() => hydrateVenueNow(fakeDocument(null, null, null), wednesdayMorning)).not.toThrow();
   });
 });
+
+describe.skipIf(!built)('open-water Zwemwater.nl claims', () => {
+  const emptyGrid = /<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">\s*<\/div>/;
+
+  it('claims no Zwemwater.nl registration or source for a venue without its metadata', () => {
+    const html = page('zwembad/amsterdam/gaasperplas-open-water');
+
+    expect(html).not.toContain('id="zwemwater-dossier"');
+    expect(html).not.toContain('Geregistreerd op Zwemwater.nl');
+    expect(html).not.toContain('Officiële zwemwaterlocatie');
+    expect(html).not.toContain('Officiële Zwemwater.nl Locatie');
+    expect(html).not.toContain('met gegevens van Zwemwater.nl');
+    expect(html).not.toMatch(emptyGrid);
+  });
+
+  it('keeps the dossier for a venue with metadata', () => {
+    const html = page('zwembad/amsterdam/nieuwe-meer-noord');
+
+    expect(html).toContain('id="zwemwater-dossier"');
+    expect(html).toContain('Geregistreerd op Zwemwater.nl');
+    expect(html).toContain('Officiële zwemwaterlocatie (Zwemwater.nl)');
+    expect(html).toContain('met gegevens van Zwemwater.nl');
+    expect(html).not.toMatch(emptyGrid);
+  });
+});

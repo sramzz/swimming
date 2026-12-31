@@ -195,7 +195,7 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       expect(buildVenuePageSeoMeta({ ...venue, venue_type: 'INDOOR_ONLY' }, 'Utrecht').description).toBe(
         'Banenzwemmen, openingstijden, entreeprijzen en zwemles bij Testbad (Utrecht), gevestigd aan Kade 1 in Utrecht. Met indicatieve tijden en prijzen en een directe link naar de website van het zwembad.'
       );
-      expect(buildVenuePageSeoMeta({ ...venue, venue_type: 'OPEN_WATER_NATURAL' }, 'Utrecht').description).toBe(
+      expect(buildVenuePageSeoMeta({ ...venue, venue_type: 'OPEN_WATER_NATURAL', zwemwater_metadata_json: '{}' }, 'Utrecht').description).toBe(
         'Zwemwaterkwaliteit, blauwalg-meldingen en voorzieningen van Testbad (Utrecht), gevestigd aan Kade 1 in Utrecht, met gegevens van Zwemwater.nl.'
       );
     });
@@ -263,6 +263,22 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
   });
 
   describe('buildVenuePageSeoMeta', () => {
+    it('names no Zwemwater.nl source for open water without its metadata', () => {
+      const meta = buildVenuePageSeoMeta(
+        {
+          name: 'Plas',
+          venue_type: 'OPEN_WATER_NATURAL',
+          street_address: null,
+          woonplaats_name: 'Utrecht',
+          zwemwater_metadata_json: null,
+        },
+        'Utrecht'
+      );
+
+      expect(meta.title).toBe('Plas (Utrecht) - Zwemwaterkwaliteit, Blauwalg & Voorzieningen | Zwemkaart.nl');
+      expect(meta.description).toBe('Locatie en voorzieningen van Plas (Utrecht) in Utrecht.');
+    });
+
     it('generates distinct titles and descriptions for homonym pools (De Driesprong in Zoetermeer vs Langelille)', () => {
       const zoetermeerMeta = buildVenuePageSeoMeta(
         {
@@ -280,6 +296,7 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
           venue_type: 'OPEN_WATER_NATURAL',
           street_address: 'Langelilleweg , Langelille',
           woonplaats_name: 'Langelille',
+          zwemwater_metadata_json: '{}',
         },
         'Weststellingwerf'
       );
@@ -343,6 +360,7 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
           venue_type: 'OPEN_WATER_NATURAL',
           street_address: null,
           woonplaats_name: 'Dwingeloo',
+          zwemwater_metadata_json: '{}',
         },
         'Westerveld'
       );
