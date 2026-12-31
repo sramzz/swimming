@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildCuratedPhotosForVenue, parseVenuePhotos } from '@/domain/venue-photos';
+import {
+  buildCuratedPhotosForVenue,
+  galleryLabelNl,
+  isStockPhotoUrl,
+  parseVenuePhotos,
+} from '@/domain/venue-photos';
 import { rankVenuesMultiCityRecommended } from '@/domain/multi-city-ranking';
 import { getBuildDatabase } from '@/db/runtime-db';
 import { listAllVenues } from '@/db/queries';
@@ -118,5 +123,62 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
     // Province hubs show 24 highlights, so pills counting every venue would mislead (see province-hubs.test.ts)
     expect(provAstro).not.toContain('prov-filter-pill');
     expect(provAstro).not.toContain('ListingMapIsland');
+  });
+});
+
+describe('honest photo labels', () => {
+  const venue = { slug: 'testbad', name: 'Testbad', venue_type: 'INDOOR_ONLY' };
+  const stored = JSON.stringify([
+    {
+      url: '/images/venues/lanes-25m-1.webp',
+      alt_nl: 'Modern overdekt 25-meter wedstrijdbad',
+      badge_nl: '25m Wedstrijdbad',
+    },
+    {
+      url: '/images/venues/official/x.webp',
+      alt_nl: 'Testbad – Officiële foto zwemaccommodatie',
+      badge_nl: 'Officiële Locatiefoto',
+    },
+  ]);
+
+  it('recognises stock URLs', () => {
+    expect(isStockPhotoUrl('/images/venues/lanes-25m-1.webp')).toBe(true);
+    expect(isStockPhotoUrl('/images/venues/official/x.webp')).toBe(false);
+    expect(isStockPhotoUrl('https://example.nl/foto.webp')).toBe(false);
+  });
+
+  it('labels stored photos as stock or venue photo', () => {
+    expect(parseVenuePhotos({ ...venue, hero_photos_json: stored })).toStrictEqual([
+      {
+        url: '/images/venues/lanes-25m-1.webp',
+        alt_nl: 'Sfeerbeeld, geen foto van Testbad',
+        badge_nl: 'Sfeerbeeld',
+        is_stock: true,
+      },
+      { url: '/images/venues/official/x.webp', alt_nl: 'Foto van Testbad', is_stock: false },
+    ]);
+  });
+
+  it('labels generated galleries the same way', () => {
+    const photos = parseVenuePhotos({ ...venue, slug: 'de-mirandabad' });
+    expect(photos).toHaveLength(5);
+    expect(photos[0]).toStrictEqual({
+      url: '/images/venues/official/de-mirandabad.webp',
+      alt_nl: 'Foto van Testbad',
+      is_stock: false,
+    });
+    for (const photo of photos.slice(1)) {
+      expect(photo).toMatchObject({
+        alt_nl: 'Sfeerbeeld, geen foto van Testbad',
+        badge_nl: 'Sfeerbeeld',
+        is_stock: true,
+      });
+    }
+  });
+
+  it('labels the gallery as a whole', () => {
+    const [stock, official] = parseVenuePhotos({ ...venue, hero_photos_json: stored });
+    expect(galleryLabelNl([stock!, stock!], 'X')).toBe("Sfeerbeelden, geen foto's van X");
+    expect(galleryLabelNl([stock!, official!], 'X')).toBe("Foto's van X");
   });
 });

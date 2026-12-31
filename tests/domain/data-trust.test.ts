@@ -1,0 +1,169 @@
+import { describe, it, expect } from 'vitest';
+import {
+  SCHEDULE_FRESH_DAYS,
+  classifyScheduleTrust,
+  formatDutchDate,
+  isFreshVerification,
+  isShowableVenueLabel,
+  priceNoteNl,
+  scheduleNoteNl,
+  sourceLabelFromUrl,
+  venueTypeLabelNl,
+  waitlistIndicationNl,
+} from '@/domain/data-trust';
+
+const NOW = '2026-12-31T12:00:00Z';
+
+describe('schedule trust', () => {
+  it('is VERIFIED only for a fresh VERIFIED_PUBLISHED period', () => {
+    expect(
+      classifyScheduleTrust(
+        { verification_state: 'VERIFIED_PUBLISHED', verified_at: '2026-12-20T08:00:00Z' },
+        NOW,
+        'x.nl'
+      )
+    ).toEqual({ level: 'VERIFIED', verifiedAt: '2026-12-20T08:00:00Z', sourceLabel: 'x.nl' });
+  });
+
+  it('is UNVERIFIED when stale, merely regular, undated or missing', () => {
+    const unverified = { level: 'UNVERIFIED' };
+    expect(
+      classifyScheduleTrust(
+        { verification_state: 'VERIFIED_PUBLISHED', verified_at: '2026-12-01T08:00:00Z' },
+        NOW,
+        'x.nl'
+      )
+    ).toEqual(unverified);
+    expect(
+      classifyScheduleTrust(
+        { verification_state: 'CONFIRMED_REGULAR', verified_at: '2026-12-20T08:00:00Z' },
+        NOW,
+        'x.nl'
+      )
+    ).toEqual(unverified);
+    expect(
+      classifyScheduleTrust({ verification_state: 'VERIFIED_PUBLISHED', verified_at: null }, NOW, 'x.nl')
+    ).toEqual(unverified);
+    expect(classifyScheduleTrust(null, NOW, 'x.nl')).toEqual(unverified);
+  });
+
+  it('keeps a verification fresh for exactly 14 days and rejects junk or future dates', () => {
+    const nowMs = Date.parse(NOW);
+    expect(SCHEDULE_FRESH_DAYS).toBe(14);
+    expect(isFreshVerification('2026-12-17T12:00:00Z', nowMs)).toBe(true);
+    expect(isFreshVerification('2026-12-17T11:59:59Z', nowMs)).toBe(false);
+    expect(isFreshVerification('2027-03-01T00:00:00Z', nowMs)).toBe(false);
+    expect(isFreshVerification('niet bekend', nowMs)).toBe(false);
+    expect(isFreshVerification(null, nowMs)).toBe(false);
+  });
+});
+
+describe('source labels and dates', () => {
+  it('shows the hostname without www, with a fallback', () => {
+    expect(sourceLabelFromUrl('https://www.sportfondsen.nl/amsterdam')).toBe('sportfondsen.nl');
+    expect(sourceLabelFromUrl(null)).toBe('website van het zwembad');
+    expect(sourceLabelFromUrl('geen url')).toBe('website van het zwembad');
+  });
+
+  it('formats Dutch long dates in Europe/Amsterdam', () => {
+    expect(formatDutchDate('2026-11-09T20:37:18.038Z')).toBe('9 november 2026');
+    expect(formatDutchDate('2026-11-09T23:30:00Z')).toBe('10 november 2026');
+    expect(formatDutchDate('2026-11-09')).toBe('9 november 2026');
+  });
+});
+
+describe('isShowableVenueLabel', () => {
+  it.each([
+    'Populairste Keuze',
+    'Direct Beschikbaar',
+    'NRZ Licentiehouder',
+    'Keurmerk Veilig & Schoon',
+    'Gemeente Amsterdam Keurmerk',
+    'KNZB Topsportlocatie',
+    'Grootste Zwembad van Breda',
+    'Mooiste Zwembad van de Wereld (AIT Award)',
+    null,
+    '',
+  ])('hides %s', (label) => {
+    expect(isShowableVenueLabel(label, 'INDOOR_ONLY')).toBe(false);
+    expect(isShowableVenueLabel(label, 'OPEN_WATER_NATURAL')).toBe(false);
+  });
+
+  it.each([
+    'Verwarmd Buitenbad',
+    'Subtropisch Zwemparadijs',
+    'Zoutelektrolyse (Huidvriendelijk)',
+    'Rijksmonument 1932',
+    '50m Wedstrijdbad & Recreatiebad',
+  ])('shows %s', (label) => {
+    expect(isShowableVenueLabel(label, 'INDOOR_ONLY')).toBe(true);
+  });
+
+  it.each([
+    'Officiële Zwemplek',
+    'Negatief Zwemadvies',
+    'Waarschuwing Blauwalg',
+    'Zwemverbod',
+    'EU Waterkwaliteit: goed',
+  ])('shows Zwemwater label %s for open water only', (label) => {
+    expect(isShowableVenueLabel(label, 'OPEN_WATER_NATURAL')).toBe(true);
+    expect(isShowableVenueLabel(label, 'INDOOR_ONLY')).toBe(false);
+  });
+});
+
+describe('Dutch copy helpers', () => {
+  it.each([
+    ['INDOOR_ONLY', 'Overdekt zwembad'],
+    ['INDOOR_AND_OUTDOOR', 'Zwembad met binnen- en buitenbad'],
+    ['OUTDOOR_SEASONAL_POOL', 'Openluchtbad'],
+    ['SUBTROPICAL_PARADISE', 'Subtropisch zwembad'],
+    ['BOUTIQUE_SWIM_SCHOOL_POOL', 'Zwemschool met eigen bad'],
+    ['OPEN_WATER_NATURAL', 'Zwemwaterlocatie'],
+    ['IETS_ANDERS', 'Zwembad'],
+  ])('labels venue type %s', (type, label) => {
+    expect(venueTypeLabelNl(type)).toBe(label);
+  });
+
+  it('writes the schedule note', () => {
+    expect(scheduleNoteNl({ level: 'UNVERIFIED' }, 'Sportfondsen', 'https://x.nl')).toEqual({
+      tone: 'UNVERIFIED',
+      textNl: 'Rooster niet gecontroleerd — check de actuele tijden op de website van Sportfondsen ↗',
+      href: 'https://x.nl',
+    });
+    expect(scheduleNoteNl({ level: 'UNVERIFIED' }, null, null)).toEqual({
+      tone: 'UNVERIFIED',
+      textNl: 'Rooster niet gecontroleerd — check de tijden bij het zwembad',
+      href: null,
+    });
+    expect(scheduleNoteNl({ level: 'UNVERIFIED' }, null, 'https://x.nl').textNl).toBe(
+      'Rooster niet gecontroleerd — check de actuele tijden op de website van het zwembad ↗'
+    );
+    expect(
+      scheduleNoteNl(
+        { level: 'VERIFIED', verifiedAt: '2026-12-20T08:00:00Z', sourceLabel: 'x.nl' },
+        'Sportfondsen',
+        'https://x.nl'
+      )
+    ).toEqual({
+      tone: 'VERIFIED',
+      textNl: 'Gecontroleerd op 20 december 2026, bron: x.nl',
+      href: 'https://x.nl',
+    });
+  });
+
+  it('writes the price note', () => {
+    expect(priceNoteNl('https://x.nl')).toEqual({
+      textNl: 'Indicatie, niet gecontroleerd — actuele prijzen op de website ↗',
+      href: 'https://x.nl',
+    });
+    expect(priceNoteNl(null)).toEqual({
+      textNl: 'Indicatie, niet gecontroleerd — check de prijzen bij het zwembad',
+      href: null,
+    });
+  });
+
+  it('writes the waitlist indication', () => {
+    expect(waitlistIndicationNl(6, 6)).toBe('Indicatie wachttijd: ± 6 weken (niet gecontroleerd)');
+    expect(waitlistIndicationNl(6, 14)).toBe('Indicatie wachttijd: ± 6–14 weken (niet gecontroleerd)');
+  });
+});

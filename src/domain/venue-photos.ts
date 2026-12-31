@@ -2,6 +2,31 @@ export interface VenueHeroPhoto {
   url: string;
   alt_nl: string;
   badge_nl?: string;
+  is_stock: boolean;
+}
+
+type CuratedPhoto = Omit<VenueHeroPhoto, 'is_stock'>;
+
+/** Stock photos live directly under /images/venues/; venue photos under official/ or elsewhere. */
+export function isStockPhotoUrl(url: string): boolean {
+  return url.startsWith('/images/venues/') && !url.startsWith('/images/venues/official/');
+}
+
+export function galleryLabelNl(photos: VenueHeroPhoto[], venueName: string): string {
+  return photos.every((p) => p.is_stock)
+    ? `Sfeerbeelden, geen foto's van ${venueName}`
+    : `Foto's van ${venueName}`;
+}
+
+function labelHonestly(photo: CuratedPhoto, venueName: string): VenueHeroPhoto {
+  return isStockPhotoUrl(photo.url)
+    ? {
+        url: photo.url,
+        alt_nl: `Sfeerbeeld, geen foto van ${venueName}`,
+        badge_nl: 'Sfeerbeeld',
+        is_stock: true,
+      }
+    : { url: photo.url, alt_nl: `Foto van ${venueName}`, is_stock: false };
 }
 
 const OFFICIAL_PHOTO_SLUGS = new Set([
@@ -64,7 +89,7 @@ const OFFICIAL_PHOTO_SLUGS = new Set([
   'omnium-goes',
 ]);
 
-const SUBTROPICAL_PHOTOS: VenueHeroPhoto[] = [
+const SUBTROPICAL_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/subtropical-dome-1.webp',
     alt_nl: 'Subtropisch zwemparadijs met glazen koepel, palmbomen en glijbaan',
@@ -92,7 +117,7 @@ const SUBTROPICAL_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const LANES_50M_PHOTOS: VenueHeroPhoto[] = [
+const LANES_50M_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/lanes-50m-1.webp',
     alt_nl: '50-meter Olympisch wedstrijdbad met startblokken en banenlijnen',
@@ -115,7 +140,7 @@ const LANES_50M_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const LANES_25M_PHOTOS: VenueHeroPhoto[] = [
+const LANES_25M_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/lanes-25m-1.webp',
     alt_nl: 'Modern overdekt 25-meter wedstrijdbad met hoge ramen en daglicht',
@@ -138,7 +163,7 @@ const LANES_25M_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const ZWEMLES_PHOTOS: VenueHeroPhoto[] = [
+const ZWEMLES_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/zwemles-1.webp',
     alt_nl: 'Gecertificeerde zweminstructeur geeft Zwem-ABC les aan kinderen',
@@ -156,7 +181,7 @@ const ZWEMLES_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const TODDLER_PHOTOS: VenueHeroPhoto[] = [
+const TODDLER_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/toddler-pool-1.webp',
     alt_nl: 'Verwarmd peuter- en kleuterbad met speelfonteinen (32°C)',
@@ -169,7 +194,7 @@ const TODDLER_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const OUTDOOR_POOL_PHOTOS: VenueHeroPhoto[] = [
+const OUTDOOR_POOL_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/outdoor-pool-1.webp',
     alt_nl: 'Verwarmd openluchtbad met groene ligweide en zonneterras',
@@ -192,7 +217,7 @@ const OUTDOOR_POOL_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const BOUTIQUE_PHOTOS: VenueHeroPhoto[] = [
+const BOUTIQUE_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/boutique-pool-1.webp',
     alt_nl: 'Kleinschalig verwarmd zwembad (32°C) voor privéles en kleine groepen',
@@ -205,7 +230,7 @@ const BOUTIQUE_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-const OPEN_WATER_BASE_PHOTOS: VenueHeroPhoto[] = [
+const OPEN_WATER_BASE_PHOTOS: CuratedPhoto[] = [
   {
     url: '/images/venues/open-water-1.webp',
     alt_nl: 'Natuurwater zwemlocatie met houten zwemsteiger en open-water zwemmers',
@@ -248,7 +273,7 @@ const OPEN_WATER_BASE_PHOTOS: VenueHeroPhoto[] = [
   },
 ];
 
-function getOpenWaterPool(): VenueHeroPhoto[] {
+function getOpenWaterPool(): CuratedPhoto[] {
   const pool = [...OPEN_WATER_BASE_PHOTOS];
   for (let i = 9; i <= 24; i++) {
     pool.push({
@@ -302,7 +327,9 @@ export function buildCuratedPhotosForVenue(params: {
   const { slug, name, venueType } = params;
   const seed = hashSlug(slug);
 
-  let gallery: VenueHeroPhoto[];
+  let gallery: CuratedPhoto[];
+  const withStockFlag = (photos: CuratedPhoto[]): VenueHeroPhoto[] =>
+    photos.map((p) => ({ ...p, is_stock: isStockPhotoUrl(p.url) }));
 
   if (venueType === 'SUBTROPICAL_PARADISE') {
     gallery = [
@@ -359,27 +386,27 @@ export function buildCuratedPhotosForVenue(params: {
   // If a dedicated official / Wikimedia venue photograph exists in public/images/venues/official/<slug>.webp,
   // make it the primary hero photo (photos[0]) and keep 4 distinct supporting basin/facility photos!
   if (hasOfficialVenuePhotoOnDisk(slug)) {
-    const officialLead: VenueHeroPhoto = {
+    const officialLead: CuratedPhoto = {
       url: `/images/venues/official/${slug}.webp`,
       alt_nl: `${name} – Officiële foto zwemaccommodatie`,
       badge_nl: badgeForType(venueType),
     };
     const supporting = gallery.filter((p) => p.url !== officialLead.url).slice(0, 4);
-    return [officialLead, ...supporting];
+    return withStockFlag([officialLead, ...supporting]);
   }
 
-  return gallery;
+  return withStockFlag(gallery);
 }
 
-export function parseVenuePhotos(venue: {
+function loadVenuePhotos(venue: {
   slug: string;
   name: string;
   venue_type: string;
   hero_photos_json?: string | null;
-}): VenueHeroPhoto[] {
+}): CuratedPhoto[] {
   if (venue.hero_photos_json && venue.hero_photos_json !== '[]') {
     try {
-      const parsed = JSON.parse(venue.hero_photos_json) as VenueHeroPhoto[];
+      const parsed = JSON.parse(venue.hero_photos_json) as CuratedPhoto[];
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed;
       }
@@ -392,4 +419,13 @@ export function parseVenuePhotos(venue: {
     name: venue.name,
     venueType: venue.venue_type,
   });
+}
+
+export function parseVenuePhotos(venue: {
+  slug: string;
+  name: string;
+  venue_type: string;
+  hero_photos_json?: string | null;
+}): VenueHeroPhoto[] {
+  return loadVenuePhotos(venue).map((photo) => labelHonestly(photo, venue.name));
 }
