@@ -34,6 +34,7 @@ export interface VenueRow {
   google_maps_route_url: string | null;
   official_website_url: string | null;
   official_tickets_url: string | null;
+  scraper_source_url?: string | null;
   rating_score: number | null;
   rating_count: number;
   min_single_price_cents: number | null;

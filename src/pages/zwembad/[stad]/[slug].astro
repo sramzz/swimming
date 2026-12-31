@@ -19,14 +19,21 @@ import {
   buildVenuePageSeoMeta,
   formatEuroCentsNl,
 } from '../../../domain/seo-aggregator';
-import { parseVenuePhotos } from '../../../domain/venue-photos';
+import { galleryLabelNl, parseVenuePhotos } from '../../../domain/venue-photos';
 import {
   classifyScheduleTrust,
+  formatDutchDate,
   isExplicitlyFreeAccess,
+  isShowableVenueLabel,
+  priceNoteNl,
+  scheduleNoteNl,
   sourceLabelFromUrl,
+  venueTypeLabelNl,
+  waitlistIndicationNl,
   waterQualityNoticeNl,
 } from '../../../domain/data-trust';
 import { buildVenueNowPayload } from '../../../domain/venue-now';
+import { findUnsourcedClaims } from '../../../domain/unsourced-claims';
 
 export async function getStaticPaths() {
   const db = getBuildDatabase();
@@ -71,16 +78,23 @@ const hasDistinctWoonplaats =
 const photos = parseVenuePhotos(venue);
 const mainPhoto = photos[0];
 const sidePhotos = photos.slice(1, 5);
+const galleryLabel = galleryLabelNl(photos, venue.name);
 
 const transitChips: Array<{ icon: string; title: string; subtitle: string }> = venue.transit_chips_json
   ? JSON.parse(venue.transit_chips_json)
   : [];
 
+const scheduleTrust = classifyScheduleTrust(
+  venue.regular_period,
+  buildInstant,
+  sourceLabelFromUrl(venue.scraper_source_url ?? venue.official_website_url)
+);
+const scheduleNote = scheduleNoteNl(scheduleTrust, venue.operator_name, venue.official_website_url);
+const priceNote = priceNoteNl(venue.official_website_url);
+
 // A seasonal pool's roster says nothing about the current date unless someone checked it.
 const isUnverifiedSeasonalPool =
-  venue.venue_type === 'OUTDOOR_SEASONAL_POOL' &&
-  classifyScheduleTrust(venue.regular_period, buildInstant, sourceLabelFromUrl(venue.official_website_url))
-    .level === 'UNVERIFIED';
+  venue.venue_type === 'OUTDOOR_SEASONAL_POOL' && scheduleTrust.level === 'UNVERIFIED';
 
 // Open status depends on the visitor's clock: ship the inputs, let the browser decide.
 const venueNowPayloadJson =
@@ -136,6 +150,43 @@ interface ZwemwaterMeta {
 const zwemwaterMeta: ZwemwaterMeta | null = venue.zwemwater_metadata_json
   ? JSON.parse(venue.zwemwater_metadata_json)
   : null;
+
+const feeText = zwemwaterMeta?.entranceFeeCode ?? null;
+const isFreeAccess = isExplicitlyFreeAccess(feeText);
+// Labels and facts are shown only when a source backs them.
+const featuredBadge = isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type)
+  ? venue.featured_badge_nl
+  : null;
+const keurmerkLabel = isShowableVenueLabel(venue.municipal_keurmerk_label, venue.venue_type)
+  ? venue.municipal_keurmerk_label
+  : null;
+
+const FROM_DESCRIPTION_NL = 'Volgens de omschrijving van het zwembad.';
+const highlights: Array<{ icon: string; title: string; text: string | null }> = [];
+if (venue.primary_water_treatment === 'SALT_ELECTROLYSIS') {
+  highlights.push({ icon: '💧', title: 'Zoutelektrolyse', text: FROM_DESCRIPTION_NL });
+}
+if (venue.primary_water_treatment === 'UV_LOW_CHLORINE') {
+  highlights.push({ icon: '💧', title: 'UV & laag chloor', text: FROM_DESCRIPTION_NL });
+}
+if (venue.has_wheelchair_lift === 1) {
+  highlights.push({ icon: '♿', title: 'Rolstoellift aanwezig', text: null });
+}
+if (venue.is_nrz_licensed === 1) {
+  highlights.push({ icon: '🎓', title: 'Zwemlessen', text: null });
+}
+
+const TREATMENT_CARD_LABELS_NL: Partial<Record<typeof venue.primary_water_treatment, string>> = {
+  SALT_ELECTROLYSIS: 'Zoutelektrolyse',
+  UV_LOW_CHLORINE: 'UV & Chloor',
+  NATURAL_UNTREATED: 'Natuurwater',
+};
+const treatmentCardLabel = TREATMENT_CARD_LABELS_NL[venue.primary_water_treatment] ?? null;
+
+// Seeded tariff subtitles can carry promises ("diplomagarantie", "gratis") that nothing backs.
+const isShowableSubtitle = (text: string) => findUnsourcedClaims(text).length === 0 && !/gratis/i.test(text);
+
+const approxTemp = (celsius: number) => `ca. ${celsius.toLocaleString('nl-NL', { maximumFractionDigits: 1 })}°C`;
 
 const waterNotice = venue.water_quality
   ? waterQualityNoticeNl(
@@ -252,10 +303,10 @@ const breadcrumbJsonLd = {
             Seizoensbad — check de website voor openingsdatum en tijden
           </p>
         )}
-        {venue.featured_badge_nl && (
+        {featuredBadge && (
           <div class="flex flex-wrap items-center gap-2 mb-2">
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-badge-teal-bg text-primary">
-              {venue.featured_badge_nl}
+              {featuredBadge}
             </span>
           </div>
         )}
@@ -271,19 +322,19 @@ const breadcrumbJsonLd = {
               {venue.rating_score} ({venue.rating_count} reviews)
             </span>
           )}
-          {venue.municipal_keurmerk_label && (
+          {keurmerkLabel && (
             <>
               {hasRating && <span aria-hidden="true">•</span>}
               <span class="inline-flex items-center gap-1 text-primary font-semibold">
                 <span>✓</span>
-                {venue.municipal_keurmerk_label}
+                {keurmerkLabel}
               </span>
             </>
           )}
           {venue.is_nrz_licensed === 1 && (
             <>
-              {(hasRating || venue.municipal_keurmerk_label) && <span aria-hidden="true">•</span>}
-              <span>Officiële KNZB &amp; NRZ Zwemlesaanbieder</span>
+              {(hasRating || keurmerkLabel) && <span aria-hidden="true">•</span>}
+              <span>Zwemlessen</span>
             </>
           )}
           <WaterTreatmentBadge treatment={venue.primary_water_treatment} />
@@ -330,7 +381,7 @@ const breadcrumbJsonLd = {
         id="detail-mobile-carousel-track"
         role="group"
         aria-roledescription="carousel"
-        aria-label={`Foto's van ${venue.name}`}
+        aria-label={galleryLabel}
         class="carousel-scroll-track no-scrollbar w-full h-full"
       >
         {photos.map((photo, idx) => (
@@ -453,130 +504,45 @@ const breadcrumbJsonLd = {
     {/* MAIN CONTENT SPLIT: Left 8 Cols (65%) vs Right 4 Cols (35% Sticky Booking Widget) */}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
       <div class="lg:col-span-8 flex flex-col gap-9 divide-y divide-border-hairline">
-        {/* Host / Operator Header & 5-Item Icon Highlights Strip (Photo 4) */}
+        {/* Host / Operator Header & data-backed highlights (Photo 4) */}
         <section class="pt-1">
-          <div class="flex items-center justify-between gap-4 pb-6 border-b border-border-hairline">
+          <div class={`flex items-center justify-between gap-4 pb-6 ${highlights.length > 0 ? 'border-b border-border-hairline' : ''}`}>
             <div>
               <h2 class="text-xl md:text-2xl font-extrabold text-text-charcoal">
-                {isOpenWater
-                  ? 'Officiële Open-Water Zwemlocatie & Natuurstrand'
-                  : 'Gemeentelijk Zwemcomplex met Binnen- & Buitenbaden'}
+                {isOpenWater ? 'Officiële zwemwaterlocatie (Zwemwater.nl)' : venueTypeLabelNl(venue.venue_type)}
               </h2>
-              <p class="text-sm text-text-muted mt-1">
-                Beheerd door {venue.operator_name ?? 'Gemeentelijk Sportbedrijf'} •{' '}
-                {venue.is_nrz_licensed
-                  ? 'Erkend door NRZ (Nationale Raad Zwemveiligheid)'
-                  : 'Gecontroleerd volgens landelijke kwaliteitsnormen'}
-              </p>
+              {venue.operator_name && (
+                <p class="text-sm text-text-muted mt-1">Beheerd door {venue.operator_name}</p>
+              )}
             </div>
-            <div class="relative w-14 h-14 rounded-full bg-badge-teal-bg flex items-center justify-center border border-primary/20 shrink-0">
+            <div class="w-14 h-14 rounded-full bg-badge-teal-bg flex items-center justify-center border border-primary/20 shrink-0">
               <span class="text-primary text-2xl">🏊</span>
-              <span class="absolute -bottom-1 -right-1 w-5 h-5 bg-primary rounded-full text-on-primary flex items-center justify-center text-[10px] font-bold shadow-xs">
-                ✓
-              </span>
             </div>
           </div>
 
-          {/* 5-Item Icon Highlights Strip (Photo 4) */}
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-6">
-            <div class="flex gap-3.5 items-start">
-              <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-primary font-bold shrink-0">
-                📏
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-text-charcoal">
-                  {isOpenWater ? 'Ruime Open-Water Zwemzone' : '25m & 50m Banen'}
-                </h3>
-                <p class="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  {isOpenWater
-                    ? 'Gemarkeerde zwemzone geschikt voor recreatief zwemmen, borstcrawl en triatlontraining.'
-                    : 'Ideaal voor conditiezwemmen, borstcrawl en KNZB-training.'}
-                </p>
-              </div>
+          {highlights.length > 0 && (
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-6">
+              {highlights.map((h) => (
+                <div class="flex gap-3.5 items-start">
+                  <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-primary font-bold shrink-0">
+                    {h.icon}
+                  </div>
+                  <div>
+                    <h3 class="text-sm font-bold text-text-charcoal">{h.title}</h3>
+                    {h.text && <p class="text-xs text-text-muted mt-0.5 leading-relaxed">{h.text}</p>}
+                  </div>
+                </div>
+              ))}
             </div>
-
-            <div class="flex gap-3.5 items-start">
-              <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-primary font-bold shrink-0">
-                🌊
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-text-charcoal">
-                  {venue.venue_type === 'SUBTROPICAL_PARADISE'
-                    ? 'Subtropisch golfslagbad'
-                    : isOpenWater
-                      ? 'Rijkswaterstaat Watercontrole'
-                      : 'Verwarmd Doelgroepen- & Recreatiebad'}
-                </h3>
-                <p class="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  {venue.venue_type === 'SUBTROPICAL_PARADISE'
-                    ? 'Elk heel uur actieve golfslag en verwarmd tot 31.0°C.'
-                    : isOpenWater
-                      ? 'Periodieke controle op blauwalg en bacteriologische zwemwaterkwaliteit.'
-                      : 'Comfortabel verwarmd zwemwater voor gezinnen, ouderen en aquasport.'}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex gap-3.5 items-start">
-              <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-primary font-bold shrink-0">
-                🎓
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-text-charcoal">Zwemles A/B/C</h3>
-                <p class="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  {venue.is_nrz_licensed
-                    ? 'Gecertificeerde NRZ instructeurs met diplomagarantie.'
-                    : 'Bekijk zwemlesmogelijkheden en wachttijden bij zwemscholen in deze gemeente.'}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex gap-3.5 items-start">
-              <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-primary font-bold shrink-0">
-                ♿
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-text-charcoal">Toegankelijkheid</h3>
-                <p class="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  {venue.has_wheelchair_lift
-                    ? 'Rolstoellift, invalidentoilet en drempelvrije kleedruimtes.'
-                    : 'Openbare toegang met kleedvoorzieningen en rustpunten.'}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex gap-3.5 items-start md:col-span-2">
-              <div class="w-10 h-10 rounded-full bg-badge-teal-bg flex items-center justify-center text-emerald-700 font-bold shrink-0">
-                💧
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-text-charcoal">
-                  {venue.primary_water_treatment === 'SALT_ELECTROLYSIS'
-                    ? 'Zoutelektrolyse'
-                    : venue.primary_water_treatment === 'NATURAL_UNTREATED'
-                      ? 'Onbehandeld Natuurwater'
-                      : 'Moderne Waterbehandeling & Filtratie'}
-                </h3>
-                <p class="text-xs text-text-muted mt-0.5 leading-relaxed">
-                  {venue.primary_water_treatment === 'SALT_ELECTROLYSIS'
-                    ? 'Zacht zoutwater & huidvriendelijk (ideaal voor gevoelige huid en allergieën).'
-                    : venue.primary_water_treatment === 'NATURAL_UNTREATED'
-                      ? '100% natuurlijk buitenwater zonder chloor; gecontroleerd door provincie en waterschap.'
-                      : 'Continu gecontroleerd op pH, vrij chloor en kristalheldere doorzichtigheid.'}
-                </p>
-              </div>
-            </div>
-          </div>
+          )}
         </section>
 
-        {/* Faciliteiten & Live Sensoren / Baden & Watertemperatuur (Photo 4) */}
+        {/* Baden & watertemperatuur (Photo 4) */}
+        {(venue.basins.length > 0 || treatmentCardLabel) && (
         <section class="pt-8">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 class="text-xl font-extrabold text-text-charcoal">Baden &amp; Watertemperatuur</h2>
-            <span class="text-xs text-emerald-700 font-bold flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Actuele bassin- &amp; sensordata
-            </span>
+            <h2 class="text-xl font-extrabold text-text-charcoal">Baden &amp; watertemperatuur</h2>
+            <span class="text-xs text-text-muted font-bold">Richtwaarden, niet gemeten</span>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-5">
@@ -589,14 +555,14 @@ const breadcrumbJsonLd = {
                   }`}
                 >
                   {b.target_temp_celsius
-                    ? `${b.target_temp_celsius.toFixed(1)}°C`
+                    ? approxTemp(b.target_temp_celsius)
                     : venue.outdoor_temp_celsius
-                      ? `${venue.outdoor_temp_celsius.toFixed(1)}°C`
+                      ? approxTemp(venue.outdoor_temp_celsius)
                       : 'Natuurwater'}
                 </div>
                 {b.length_meters && (
                   <p class="text-xs text-text-muted mt-1">
-                    {b.length_meters}m bad {b.lanes_count ? `• ${b.lanes_count} banen` : ''}
+                    {`${b.length_meters}m bad${b.lanes_count ? ` • ${b.lanes_count} banen` : ''} (richtwaarde)`}
                   </p>
                 )}
                 {b.warm_water_day_note_nl && (
@@ -605,38 +571,37 @@ const breadcrumbJsonLd = {
               </div>
             ))}
 
-            {/* 4th Sensor Card: Waterbehandeling */}
-            <div class="p-4 rounded-xl border border-border-hairline bg-surface-pure shadow-2xs">
-              <div class="text-[11px] font-bold text-text-muted flex items-center justify-between">
-                <span>WATERBEHANDELING</span>
-                <span class="text-emerald-600">💧</span>
+            {treatmentCardLabel && (
+              <div class="p-4 rounded-xl border border-border-hairline bg-surface-pure shadow-2xs">
+                <div class="text-[11px] font-bold text-text-muted flex items-center justify-between">
+                  <span>WATERBEHANDELING</span>
+                  <span class="text-emerald-600">💧</span>
+                </div>
+                <div class="mt-1 text-base font-extrabold text-text-charcoal">{treatmentCardLabel}</div>
+                {venue.primary_water_treatment !== 'NATURAL_UNTREATED' && (
+                  <p class="mt-1 text-xs text-text-muted">{FROM_DESCRIPTION_NL}</p>
+                )}
               </div>
-              <div class="mt-1 text-base font-extrabold text-text-charcoal flex flex-wrap items-center gap-1.5">
-                <span>
-                  {venue.primary_water_treatment === 'SALT_ELECTROLYSIS'
-                    ? 'Zoutelektrolyse'
-                    : venue.primary_water_treatment === 'NATURAL_UNTREATED'
-                      ? 'Natuurwater'
-                      : 'UV & Chloor'}
-                </span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  Optimaal
-                </span>
-              </div>
-              <p class="mt-1 text-xs text-text-muted">
-                {venue.primary_water_treatment === 'SALT_ELECTROLYSIS'
-                  ? 'Geen rode ogen of chloorlucht. Huidvriendelijk systeem.'
-                  : 'Voldoet aan alle Nederlandse hygiëne- en zwemwaternormen.'}
-              </p>
-            </div>
+            )}
           </div>
         </section>
+        )}
 
         {/* Banenzwemmen & Openingstijden */}
         {venue.slots.length > 0 && (
           <section id="banenzwemmen" class="pt-8">
             <div data-venue-now-banner role="status" hidden></div>
-            <h2 class="text-xl font-extrabold text-text-charcoal mb-4">Banenzwemmen &amp; Openingstijden</h2>
+            <h2 class="text-xl font-extrabold text-text-charcoal mb-2">Banenzwemmen &amp; Openingstijden</h2>
+            <p class="text-xs text-text-muted mb-4">
+              {scheduleNote.tone === 'VERIFIED' ? '🟢' : '🟠'}{' '}
+              {scheduleNote.href ? (
+                <a href={scheduleNote.href} target="_blank" rel="noopener noreferrer" class="underline">
+                  {scheduleNote.textNl}
+                </a>
+              ) : (
+                scheduleNote.textNl
+              )}
+            </p>
             <div class="border border-border-hairline rounded-2xl divide-y divide-border-hairline overflow-hidden bg-surface-pure">
               {venue.slots.map((s) => (
                 <div class="p-4 flex flex-wrap items-center justify-between gap-2 text-sm hover:bg-surface-subtle transition-colors">
@@ -661,7 +626,14 @@ const breadcrumbJsonLd = {
           <section class="pt-8">
             <h2 class="text-xl font-extrabold text-text-charcoal mb-2">Tarieven &amp; Abonnementen</h2>
             <p class="text-xs text-text-muted mb-4">
-              Officiële tarieven 2026. {venue.municipal_pass_name ? `${venue.municipal_pass_name} geeft recht op korting.` : ''}
+              {priceNote.href ? (
+                <a href={priceNote.href} target="_blank" rel="noopener noreferrer" class="underline">
+                  {priceNote.textNl}
+                </a>
+              ) : (
+                `${priceNote.textNl}.`
+              )}{' '}
+              {venue.municipal_pass_name ? `${venue.municipal_pass_name} geeft recht op korting.` : ''}
             </p>
             <div class="border border-border-hairline rounded-2xl divide-y divide-border-hairline overflow-hidden bg-surface-pure">
               {venue.tariffs.map((t) => (
@@ -671,15 +643,8 @@ const breadcrumbJsonLd = {
                   }`}
                 >
                   <div>
-                    <div class="flex items-center gap-2">
-                      <span class="font-bold text-text-charcoal">{t.title_nl}</span>
-                      {t.badge_nl && (
-                        <span class="text-[10px] bg-primary text-on-primary px-2 py-0.5 rounded-full font-bold">
-                          {t.badge_nl}
-                        </span>
-                      )}
-                    </div>
-                    {t.subtitle_nl && <p class="text-xs text-text-muted mt-0.5">{t.subtitle_nl}</p>}
+                    <span class="font-bold text-text-charcoal">{t.title_nl}</span>
+                    {t.subtitle_nl && isShowableSubtitle(t.subtitle_nl) && <p class="text-xs text-text-muted mt-0.5">{t.subtitle_nl}</p>}
                   </div>
                   <span class="text-lg font-extrabold text-text-charcoal">
                     {formatEuroCentsNl(t.price_cents)}
@@ -707,14 +672,10 @@ const breadcrumbJsonLd = {
                   Zwemlessen &amp; Diploma A, B &amp; C
                 </h2>
               </div>
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-badge-teal-bg text-primary text-xs font-bold">
-                <span>✓</span>
-                <span>Licentie Nationale Zwemdiploma's</span>
-              </span>
             </div>
 
             <p class="text-sm text-text-muted mb-5 leading-relaxed">
-              Bij {venue.name} leren kinderen op een veilige, speelse en pedagogisch verantwoorde wijze zwemmen volgens het officiële Zwem-ABC van de NRZ en KNZB.
+              Het Zwem-ABC (diploma A, B en C) is het nationale zwemdiploma. Vraag bij het zwembad naar lesdagen, prijzen en wachttijden.
             </p>
 
             {/* 4-Phase Zwem-ABC Timeline (Photo 4) */}
@@ -750,9 +711,6 @@ const breadcrumbJsonLd = {
                     </p>
                   </div>
                 </div>
-                <span class="text-[11px] font-bold px-2.5 py-1 bg-surface-pure rounded-full border border-border-hairline text-text-muted shrink-0 self-start sm:self-auto">
-                  Diplomagarantie
-                </span>
               </div>
 
               <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -790,24 +748,15 @@ const breadcrumbJsonLd = {
               </div>
             </div>
 
-            {/* Live Wachttijd & Beschikbaarheid Tracker Card */}
+            {/* Zwemles aanbod met wachttijdindicatie */}
             {venue.offerings.map((o) => (
               <div class="p-5 rounded-2xl border-2 border-primary/20 bg-badge-teal-bg/40 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-3">
                 <div class="space-y-1.5">
-                  {o.direct_spots_note_nl && (
-                    <div class="inline-flex items-center gap-2 px-2.5 py-1 bg-primary text-on-primary rounded-full text-[11px] font-bold">
-                      <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-                      <span>{o.direct_spots_note_nl}</span>
-                    </div>
-                  )}
                   <h3 class="font-extrabold text-base text-text-charcoal">
                     {o.provider_name} ({o.diploma_track})
                   </h3>
                   <p class="text-sm text-text-muted">
-                    Gemiddelde wachttijd:{' '}
-                    <strong class="text-text-charcoal">
-                      {o.current_waitlist_weeks_min} tot {o.current_waitlist_weeks_max} weken
-                    </strong>
+                    {waitlistIndicationNl(o.current_waitlist_weeks_min, o.current_waitlist_weeks_max)}
                   </p>
                 </div>
                 {(o.registration_url || venue.official_website_url) && (
@@ -871,20 +820,29 @@ const breadcrumbJsonLd = {
 
             {/* Official Metadata Grid */}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-              <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
-                <span class="text-[11px] font-bold text-text-muted uppercase block">Toegang &amp; Terrein</span>
-                <p class="text-sm font-extrabold text-text-charcoal mt-0.5">
-                  {zwemwaterMeta?.isPaidAccess
-                    ? `Betaald terrein (${zwemwaterMeta.entranceFeeCode ?? 'Semi-openbaar'})`
-                    : 'Openbaar & Gratis toegankelijk'}
-                </p>
-              </div>
-              <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
-                <span class="text-[11px] font-bold text-text-muted uppercase block">EU 4-Jaars Waterkwaliteit</span>
-                <p class="text-sm font-extrabold text-emerald-800 capitalize mt-0.5">
-                  {zwemwaterMeta?.waterQuality4YearClassNl ?? 'Goedgekeurd zwemwater'}
-                </p>
-              </div>
+              {(zwemwaterMeta?.isPaidAccess || isFreeAccess || feeText) && (
+                <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
+                  <span class="text-[11px] font-bold text-text-muted uppercase block">Toegang &amp; Terrein</span>
+                  <p class="text-sm font-extrabold text-text-charcoal mt-0.5">
+                    {zwemwaterMeta?.isPaidAccess
+                      ? `Betaald terrein (${feeText ?? 'Semi-openbaar'})`
+                      : isFreeAccess
+                        ? 'Openbaar & Gratis toegankelijk'
+                        : feeText}
+                  </p>
+                  {!zwemwaterMeta?.isPaidAccess && !isFreeAccess && (
+                    <p class="text-xs text-text-muted mt-0.5">Bron: Zwemwater.nl</p>
+                  )}
+                </div>
+              )}
+              {zwemwaterMeta?.waterQuality4YearClassNl && (
+                <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
+                  <span class="text-[11px] font-bold text-text-muted uppercase block">EU 4-Jaars Waterkwaliteit</span>
+                  <p class="text-sm font-extrabold text-emerald-800 capitalize mt-0.5">
+                    {zwemwaterMeta.waterQuality4YearClassNl}
+                  </p>
+                </div>
+              )}
               {zwemwaterMeta?.locationOwnerNl && (
                 <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
                   <span class="text-[11px] font-bold text-text-muted uppercase block">Waterbeheerder</span>
@@ -897,6 +855,11 @@ const breadcrumbJsonLd = {
                   <p class="text-sm font-bold text-text-charcoal mt-0.5">
                     {zwemwaterMeta.recentMeasurementStatusNl}
                   </p>
+                  {venue.water_quality && (
+                    <p class="text-xs text-text-muted mt-0.5">
+                      Bron: Zwemwater.nl (gemeld op {formatDutchDate(venue.water_quality.harvested_at)})
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -1031,7 +994,7 @@ const breadcrumbJsonLd = {
     <div class="bg-surface-pure p-6 rounded-3xl border border-border-hairline max-h-[90vh] overflow-y-auto space-y-6">
       <div class="flex items-center justify-between sticky top-0 bg-surface-pure/95 backdrop-blur-xs py-2 z-10 border-b border-border-hairline">
         <h3 class="text-lg font-extrabold text-text-charcoal">
-          Fotogalerij – {venue.name} ({photos.length} foto's)
+          Fotogalerij – {galleryLabel} ({photos.length})
         </h3>
         <button
           id="close-lightbox-btn"

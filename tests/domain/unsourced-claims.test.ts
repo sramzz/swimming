@@ -14,7 +14,11 @@ describe('findUnsourcedClaims', () => {
   });
 
   it('reports a repeated phrase once and matches case-sensitively', () => {
-    expect(findUnsourcedClaims('momenteel momenteel vandaag')).toEqual(['momenteel']);
+    expect(findUnsourcedClaims('sensordata sensordata vandaag')).toEqual(['sensordata']);
+  });
+
+  it("does not flag 'momenteel', which occurs in quoted Zwemwater.nl descriptions", () => {
+    expect(findUnsourcedClaims('<p>Het strandje is momenteel afgesloten.</p>')).toEqual([]);
   });
 
   it('lists every phrase only once', () => {

@@ -16,7 +16,6 @@ export const UNSOURCED_CLAIM_PHRASES: readonly string[] = [
   'Voldoet aan alle',
   'Direct instromen',
   'Officiële data',
-  'momenteel',
   'Watertemp:',
   'Aangesloten bij',
   'Direct plek',
