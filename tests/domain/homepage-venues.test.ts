@@ -7,6 +7,7 @@ import {
   HOMEPAGE_INITIAL_VENUE_COUNT,
   HOMEPAGE_VENUES_DATA_PATH,
   describeHomepageResults,
+  hasSwimLessons,
   selectHomepageInitialVenues,
   toHomepageVenue,
 } from '@/domain/homepage-venues';
@@ -173,5 +174,27 @@ describe('homepage result counts while the full dataset loads (describeHomepageR
     expect(
       describeHomepageResults({ ...base, datasetState: 'failed', filteredCount: 24, isDefaultView: true })
     ).toEqual({ matchingCount: 1617, remainingCount: 0, showEmptyState: false, showLoadingState: false });
+  });
+});
+
+describe('"Met zwemlessen" filter (hasSwimLessons)', () => {
+  const db = getBuildDatabase();
+  const venues = listAllVenues(db);
+  const withOfferings = (
+    db.prepare('SELECT DISTINCT venue_id FROM venue_swim_offerings').all() as Array<{ venue_id: string }>
+  ).map((row) => row.venue_id);
+
+  it('matches exactly the delivered venues that have lesson offerings', () => {
+    expect(withOfferings.length).toBeGreaterThan(0);
+    const matched = idsOf(venues.map(toHomepageVenue).filter(hasSwimLessons));
+    expect(matched.sort()).toEqual([...withOfferings].sort());
+  });
+
+  it('ignores the NRZ licence flag', () => {
+    const none = { min_waitlist_weeks: null, min_zwemles_monthly_cents: null };
+    const licensedWithoutOfferings = { ...venues[0], ...none, is_nrz_licensed: 1 };
+    expect(hasSwimLessons(licensedWithoutOfferings)).toBe(false);
+    expect(hasSwimLessons({ ...venues[0], ...none, min_waitlist_weeks: 0 })).toBe(true);
+    expect(hasSwimLessons({ ...venues[0], ...none, min_zwemles_monthly_cents: 0 })).toBe(true);
   });
 });

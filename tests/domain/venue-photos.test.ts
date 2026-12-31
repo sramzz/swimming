@@ -97,6 +97,9 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
     // Every venue's minimum wait is 0, so this sort did nothing
     expect(searchIsland).not.toContain('Kortste wachttijd les');
     expect(searchIsland).not.toContain('SHORTEST_WAITLIST');
+    // "Met zwemlessen" and the lessons tab select on offerings, not on a licence flag
+    expect(searchIsland).toContain('hasSwimLessons(v)');
+    expect(searchIsland).not.toContain('is_nrz_licensed');
     expect(searchIsland).toContain('Watertemperatuur (Warmste)');
     expect(searchIsland).toContain('Zoutelektrolyse (Zoutwater)');
     expect(searchIsland).toContain('Buitenzwemmen stopt niet in de herfst');

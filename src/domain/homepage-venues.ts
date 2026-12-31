@@ -38,6 +38,16 @@ export function readHomepageUrlState(search: string): HomepageUrlState {
 }
 
 /**
+ * True when the venue has lesson offerings: both fields are aggregates over
+ * venue_swim_offerings, so they are null without any.
+ */
+export function hasSwimLessons(
+  v: Pick<VenueRow, 'min_waitlist_weeks' | 'min_zwemles_monthly_cents'>
+): boolean {
+  return v.min_waitlist_weeks != null || v.min_zwemles_monthly_cents != null;
+}
+
+/**
  * Explicit allowlist projection of the fields the homepage islands read. Heavy or internal
  * columns (zwemwater metadata, content hashes, scraper URLs) never reach the browser, and new
  * database columns do not leak into the public payload by accident.

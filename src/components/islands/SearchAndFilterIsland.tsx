@@ -20,6 +20,7 @@ import {
 } from '../../domain/search-suggestions';
 import {
   describeHomepageResults,
+  hasSwimLessons,
   readHomepageUrlState,
   type HomepageDatasetState,
 } from '../../domain/homepage-venues';
@@ -66,7 +67,7 @@ export default function SearchAndFilterIsland({
   const [photoIndexByVenue, setPhotoIndexByVenue] = useState<Record<string, number>>({});
   const [isFiltersModalOpen, setIsFiltersModalOpen] = useState(false);
   const [onlyWheelchairAccessible, setOnlyWheelchairAccessible] = useState(false);
-  const [onlyNrzLicensed, setOnlyNrzLicensed] = useState(false);
+  const [onlyWithLessons, setOnlyWithLessons] = useState(false);
   const [mapHoveredVenueId, setMapHoveredVenueId] = useState<string | null>(null);
   const [mapSelectedVenueId, setMapSelectedVenueId] = useState<string | null>(null);
   const [mapBounds, setMapBounds] = useState<MapBoundingBox | null>(null);
@@ -240,7 +241,7 @@ export default function SearchAndFilterIsland({
     setSortMode('RECOMMENDED');
     setTreatmentFilter('ALL');
     setOnlyWheelchairAccessible(false);
-    setOnlyNrzLicensed(false);
+    setOnlyWithLessons(false);
     setMapBounds(null);
     setMapSelectedVenueId(null);
     setGeoStatusNl(null);
@@ -325,7 +326,7 @@ export default function SearchAndFilterIsland({
 
     let matchesCategory = true;
     if (category === 'ZWEMLES') {
-      matchesCategory = v.is_nrz_licensed === 1 || (v.min_waitlist_weeks ?? 0) > 0;
+      matchesCategory = hasSwimLessons(v);
     } else if (category === 'BANENZWEMMEN') {
       matchesCategory =
         v.venue_type === 'INDOOR_ONLY' ||
@@ -351,7 +352,7 @@ export default function SearchAndFilterIsland({
     }
 
     const matchesWheelchair = !onlyWheelchairAccessible || v.has_wheelchair_lift === 1;
-    const matchesNrz = !onlyNrzLicensed || v.is_nrz_licensed === 1;
+    const matchesLessons = !onlyWithLessons || hasSwimLessons(v);
     const matchesBounds = !mapBounds || isWithinBoundingBox(v.lat, v.lng, mapBounds);
 
     return (
@@ -360,7 +361,7 @@ export default function SearchAndFilterIsland({
       matchesTreatment &&
       matchesCategory &&
       matchesWheelchair &&
-      matchesNrz &&
+      matchesLessons &&
       matchesBounds
     );
   });
@@ -385,7 +386,7 @@ export default function SearchAndFilterIsland({
     (treatmentFilter !== 'ALL' ? 1 : 0) +
     (sortMode !== 'RECOMMENDED' ? 1 : 0) +
     (onlyWheelchairAccessible ? 1 : 0) +
-    (onlyNrzLicensed ? 1 : 0) +
+    (onlyWithLessons ? 1 : 0) +
     (mapBounds ? 1 : 0);
 
   const results = describeHomepageResults({
@@ -450,7 +451,7 @@ export default function SearchAndFilterIsland({
     sortMode,
     treatmentFilter,
     onlyWheelchairAccessible,
-    onlyNrzLicensed,
+    onlyWithLessons,
     mapBounds,
     visibleCount,
     displayedKey,
@@ -1228,12 +1229,12 @@ export default function SearchAndFilterIsland({
 
             <div class="space-y-2.5 pt-2 border-t border-border-hairline">
               <p class="text-xs font-bold uppercase tracking-wider text-text-muted">Zwemles &amp; toegankelijkheid</p>
-              <label htmlFor="filter-nrz-checkbox" class="flex items-center gap-3 text-sm text-text-charcoal cursor-pointer">
+              <label htmlFor="filter-lessons-checkbox" class="flex items-center gap-3 text-sm text-text-charcoal cursor-pointer">
                 <input
-                  id="filter-nrz-checkbox"
+                  id="filter-lessons-checkbox"
                   type="checkbox"
-                  checked={onlyNrzLicensed}
-                  onChange={(e) => setOnlyNrzLicensed((e.target as HTMLInputElement).checked)}
+                  checked={onlyWithLessons}
+                  onChange={(e) => setOnlyWithLessons((e.target as HTMLInputElement).checked)}
                   class="w-4 h-4 rounded accent-primary"
                 />
                 <span>Met zwemlessen</span>
