@@ -33,9 +33,12 @@ function venueNowBundle(html: string): string[] {
 describe.skipIf(!built)('venue page "now" markup', () => {
   const marnix = () => page('zwembad/amsterdam/het-marnix-amsterdam');
 
-  it('reserves an empty badge line for the browser to fill', () => {
-    const badge = marnix().match(/<div data-venue-now-badge[^>]*class="([^"]*)"[^>]*>\s*<\/div>/);
-    expect(badge?.[1].split(' ')).toContain('min-h-[28px]');
+  it('shows the static unchecked-timetable note in the reserved badge line', () => {
+    const badge = marnix().match(/<div data-venue-now-badge[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/div>/);
+    expect(badge?.[1].split(' ')).toEqual(
+      expect.arrayContaining(['min-h-[28px]', 'bg-surface-subtle', 'text-text-muted'])
+    );
+    expect(badge?.[2].trim()).toBe('Openingstijden niet gecontroleerd — check de website');
   });
 
   it('keeps the holiday banner slot hidden inside the timetable section', () => {
@@ -52,6 +55,11 @@ describe.skipIf(!built)('venue page "now" markup', () => {
     expect(files.length).toBeGreaterThan(0);
     const bytes = files.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0);
     expect(bytes).toBeLessThanOrEqual(3072);
+  });
+
+  it('ships no hedged badge copy in the script', () => {
+    const hedged = venueNowBundle(marnix()).filter((file) => fs.readFileSync(file, 'utf-8').includes('Waarschijnlijk'));
+    expect(hedged).toEqual([]);
   });
 
   it('shows a season note and no payload for an unverified outdoor pool', () => {
@@ -71,9 +79,23 @@ describe.skipIf(!built)('venue page "now" markup', () => {
 interface FakeSlot {
   textContent: string;
   hidden: boolean;
-  classList: { add: (...names: string[]) => void };
+  classes: Set<string>;
+  classList: { add: (...names: string[]) => void; remove: (...names: string[]) => void };
 }
-const slot = (): FakeSlot => ({ textContent: '', hidden: true, classList: { add: () => undefined } });
+const STATIC_NOTE = 'Openingstijden niet gecontroleerd — check de website';
+const slot = (textContent = '', classes: string[] = []): FakeSlot => {
+  const set = new Set(classes);
+  return {
+    textContent,
+    hidden: true,
+    classes: set,
+    classList: {
+      add: (...names) => names.forEach((name) => set.add(name)),
+      remove: (...names) => names.forEach((name) => set.delete(name)),
+    },
+  };
+};
+const noteSlot = () => slot(STATIC_NOTE, ['px-3', 'bg-surface-subtle', 'text-text-muted']);
 
 function fakeDocument(payload: string | null, badge: FakeSlot | null, banner: FakeSlot | null): Document {
   return {
@@ -83,8 +105,9 @@ function fakeDocument(payload: string | null, badge: FakeSlot | null, banner: Fa
 }
 
 describe('hydrateVenueNow', () => {
+  const slots = [{ day: 3, start: '07:00', end: '09:00', label: 'Banen' }];
   const payload = JSON.stringify({
-    slots: [{ day: 3, start: '07:00', end: '09:00', label: 'Banen' }],
+    slots,
     verifiedAt: null,
     region: 'noord',
     vacations: [{ name: 'Herfstvakantie', from: '2026-10-17', to: '2026-10-25' }],
@@ -92,19 +115,34 @@ describe('hydrateVenueNow', () => {
   });
   const wednesdayMorning = new Date('2026-10-21T06:15:00Z');
 
-  it('fills the badge and reveals the vacation banner', () => {
-    const badge = slot();
+  it('keeps the static note for an unverified schedule and reveals the vacation banner', () => {
+    const badge = noteSlot();
     const banner = slot();
     hydrateVenueNow(fakeDocument(payload, badge, banner), wednesdayMorning);
-    expect(badge.textContent).toBe('Waarschijnlijk open tot 09:00 — check de website');
+    expect(badge.textContent).toBe(STATIC_NOTE);
+    expect([...badge.classes]).toEqual(['px-3', 'bg-surface-subtle', 'text-text-muted']);
     expect(banner.textContent).toContain('Herfstvakantie');
     expect(banner.hidden).toBe(false);
   });
 
+  it('replaces the note with the badge of a freshly verified schedule', () => {
+    const wednesdayAfterVacation = new Date('2026-10-28T06:15:00Z');
+    const verified = JSON.stringify({
+      ...JSON.parse(payload),
+      verifiedAt: '2026-10-25T10:00:00Z',
+    });
+    const badge = noteSlot();
+    const banner = slot();
+    hydrateVenueNow(fakeDocument(verified, badge, banner), wednesdayAfterVacation);
+    expect(badge.textContent).toBe('Open tot 09:00');
+    expect([...badge.classes].sort()).toEqual(['bg-emerald-50', 'px-3', 'text-emerald-800']);
+    expect(banner.hidden).toBe(true);
+  });
+
   it('does nothing without a valid payload or slots', () => {
-    const badge = slot();
+    const badge = noteSlot();
     hydrateVenueNow(fakeDocument('{}', badge, null), wednesdayMorning);
-    expect(badge.textContent).toBe('');
+    expect(badge.textContent).toBe(STATIC_NOTE);
     expect(() => hydrateVenueNow(fakeDocument(payload, null, null), wednesdayMorning)).not.toThrow();
     expect(() => hydrateVenueNow(fakeDocument(null, null, null), wednesdayMorning)).not.toThrow();
   });

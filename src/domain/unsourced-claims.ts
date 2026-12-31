@@ -28,6 +28,7 @@ export const UNSOURCED_CLAIM_PHRASES: readonly string[] = [
   'allergieën',
   'veiligheidsnormen',
   'mentale veerkracht',
+  'Waarschijnlijk gesloten',
 ];
 
 /** The phrases that occur in the HTML (case-sensitive), each once, in list order. */

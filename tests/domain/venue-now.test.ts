@@ -63,21 +63,31 @@ describe('toAmsterdamNow', () => {
     expect(toAmsterdamNow(new Date('2027-03-28T01:30:00Z')).timeHHMM).toBe('03:30');
   });
 
+  it('keeps summer time until the October switch', () => {
+    expect(toAmsterdamNow(new Date('2027-10-31T00:30:00Z')).timeHHMM).toBe('02:30');
+    expect(toAmsterdamNow(new Date('2027-10-31T01:30:00Z')).timeHHMM).toBe('02:30');
+  });
+
   it('numbers Sunday as 7', () => {
     expect(toAmsterdamNow(SUN_EVENING).isoDayOfWeek).toBe(7);
   });
 });
 
 describe('buildVenueNowView', () => {
-  it.each([
-    [WED_0815, 'Waarschijnlijk open tot 09:30 — check de website'],
-    [WED_0600, 'Waarschijnlijk open vanaf 07:00 — check de website'],
-    [new Date('2027-01-13T06:00:00Z'), 'Waarschijnlijk open tot 09:30 — check de website'],
-    [SUN_EVENING, 'Waarschijnlijk gesloten vandaag — check de website'],
-  ])('hedges an unverified schedule at %s', (now, textNl) => {
-    expect(buildVenueNowView(payload, now)).toEqual({
-      badge: { tone: 'UNVERIFIED', textNl },
-      bannerNl: null,
+  const TUE_1230 = new Date('2027-01-12T11:30:00Z');
+
+  it.each([WED_0815, WED_0600, SUN_EVENING, TUE_1230])('shows no badge for an unverified schedule at %s', (now) => {
+    expect(buildVenueNowView(payload, now)).toEqual({ badge: null, bannerNl: null });
+  });
+
+  it('shows no badge on a template Tuesday without slots', () => {
+    expect(buildVenueNowView(payload, TUE_1230).badge).toBeNull();
+  });
+
+  it('shows no badge and the holiday banner on Eerste Kerstdag, even inside the Kerstvakantie', () => {
+    expect(buildVenueNowView(payload, new Date('2026-12-25T10:00:00Z'))).toEqual({
+      badge: null,
+      bannerNl: 'Let op: vandaag is het Eerste Kerstdag. Aangepaste tijden mogelijk — check de website van het zwembad.',
     });
   });
 
@@ -86,20 +96,37 @@ describe('buildVenueNowView', () => {
     [WED_0600, 'Vandaag open vanaf 07:00'],
     [SUN_EVENING, 'Vandaag gesloten'],
   ])('states a freshly verified schedule plainly at %s', (now, textNl) => {
-    expect(buildVenueNowView(verifiedDaysBefore(now, 3), now).badge).toEqual({ tone: 'VERIFIED', textNl });
+    expect(buildVenueNowView(verifiedDaysBefore(now, 3), now)).toEqual({ badge: { textNl }, bannerNl: null });
   });
 
-  it('falls back to hedged wording once the verification is 15 days old', () => {
-    expect(buildVenueNowView(verifiedDaysBefore(WED_0815, 15), WED_0815).badge).toEqual({
-      tone: 'UNVERIFIED',
-      textNl: 'Waarschijnlijk open tot 09:30 — check de website',
+  it('shows no badge once the verification is 15 days old', () => {
+    expect(buildVenueNowView(verifiedDaysBefore(WED_0815, 15), WED_0815).badge).toBeNull();
+  });
+
+  describe('joins slots that touch or overlap before reading the end time', () => {
+    /** Saturday 2027-01-16, Amsterdam = UTC+1. */
+    const SAT_0900 = new Date('2027-01-16T08:00:00Z');
+    const withSaturday = (slots: Array<[string, string]>): VenueNowPayload => ({
+      ...verifiedDaysBefore(SAT_0900, 3),
+      slots: slots.map(([start, end]) => ({ day: 6, start, end, label: 'Banenzwemmen' })),
+    });
+
+    it.each([
+      [[['08:30', '10:30'], ['10:30', '16:00']], 'Open tot 16:00'],
+      [[['10:30', '16:00'], ['08:30', '10:30']], 'Open tot 16:00'],
+      [[['08:00', '12:00'], ['11:00', '13:00']], 'Open tot 13:00'],
+      [[['08:00', '12:00'], ['09:00', '10:00']], 'Open tot 12:00'],
+      [[['08:00', '10:00'], ['10:30', '12:00']], 'Open tot 10:00'],
+      [[['07:00', '08:00'], ['09:30', '12:00']], 'Vandaag open vanaf 09:30'],
+    ] as Array<[Array<[string, string]>, string]>)('%j at 09:00 gives %s', (slots, textNl) => {
+      expect(buildVenueNowView(withSaturday(slots), SAT_0900).badge).toEqual({ textNl });
     });
   });
 
   it('warns during a school vacation and distrusts even a fresh regular schedule', () => {
     const now = new Date('2026-12-30T07:15:00Z');
     expect(buildVenueNowView(verifiedDaysBefore(now, 3), now)).toEqual({
-      badge: { tone: 'UNVERIFIED', textNl: 'Waarschijnlijk open tot 09:30 — check de website' },
+      badge: null,
       bannerNl:
         'Let op: het is Kerstvakantie (Regio Noord). Aangepaste tijden mogelijk — check de website van het zwembad.',
     });
@@ -108,13 +135,30 @@ describe('buildVenueNowView', () => {
     );
   });
 
-  it('warns on a public holiday and marks the badge unverified', () => {
+  it.each([
+    ['midden', 'Regio Midden'],
+    ['zuid', 'Regio Zuid'],
+  ] as const)('names the %s vacation region', (region, label) => {
+    const view = buildVenueNowView({ ...payload, region }, new Date('2026-12-30T09:00:00Z'));
+    expect(view.bannerNl).toContain(`(${label})`);
+  });
+
+  it('warns on a public holiday and shows no badge, even for a fresh schedule', () => {
     const now = new Date('2027-04-27T08:00:00Z');
-    const view = buildVenueNowView(verifiedDaysBefore(now, 3), now);
-    expect(view.bannerNl).toBe(
-      'Let op: vandaag is het Koningsdag. Aangepaste tijden mogelijk — check de website van het zwembad.'
+    expect(buildVenueNowView(verifiedDaysBefore(now, 3), now)).toEqual({
+      badge: null,
+      bannerNl: 'Let op: vandaag is het Koningsdag. Aangepaste tijden mogelijk — check de website van het zwembad.',
+    });
+  });
+
+  it('never words a guess', () => {
+    const texts = Array.from({ length: 24 * 7 }, (_, hour) => new Date(Date.UTC(2027, 0, 11, hour))).flatMap((now) =>
+      [payload, verifiedDaysBefore(now, 3)].map((p) => buildVenueNowView(p, now).badge?.textNl ?? '')
     );
-    expect(view.badge.tone).toBe('UNVERIFIED');
+    expect(texts.filter((text) => text.includes('Waarschijnlijk'))).toEqual([]);
+    expect(new Set(texts.map((text) => text.replace(/\d\d:\d\d/, 'HH:MM')))).toEqual(
+      new Set(['', 'Open tot HH:MM', 'Vandaag open vanaf HH:MM', 'Vandaag gesloten'])
+    );
   });
 });
 

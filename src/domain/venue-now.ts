@@ -1,8 +1,6 @@
 /** "Is it open now?" computed from the visitor's clock. Pure: no I/O, no DOM. Ships to the browser. */
 import type { RegularSchedulePeriod, SchoolVacationWindow } from '../db/queries';
-import { resolveVenueScheduleAndAlerts } from '../machines/schedule-resolver';
 import { isFreshVerification } from './data-trust';
-import { evaluateCurrentOpenStatus, type OpenStatusEvaluation } from './open-status';
 
 type Region = 'noord' | 'midden' | 'zuid';
 type Holiday = { date: string; name: string };
@@ -23,7 +21,8 @@ export interface AmsterdamNow {
 }
 
 export interface VenueNowView {
-  badge: { tone: 'VERIFIED' | 'UNVERIFIED'; textNl: string };
+  /** Only for a fresh, verified schedule outside holidays; otherwise the page keeps its static note. */
+  badge: { textNl: string } | null;
   bannerNl: string | null;
 }
 
@@ -139,51 +138,47 @@ export function parseVenueNowPayload(text: string | null): VenueNowPayload | nul
   }
 }
 
-function badgeTextNl({ activeSlot, nextSlotToday }: OpenStatusEvaluation, verified: boolean): string {
-  const hedge = (text: string) => `Waarschijnlijk ${text} — check de website`;
-  if (activeSlot) {
-    return verified ? `Open tot ${activeSlot.end_time}` : hedge(`open tot ${activeSlot.end_time}`);
+type TimeRange = { start: string; end: string };
+
+/** The day's slots in start order, with back-to-back or overlapping slots joined into one. */
+function mergedSlotsOn(slots: VenueNowPayload['slots'], day: number): TimeRange[] {
+  const merged: TimeRange[] = [];
+  for (const { start, end } of slots.filter((s) => s.day === day).sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = merged.at(-1);
+    if (last && start <= last.end) {
+      if (end > last.end) last.end = end;
+    } else {
+      merged.push({ start, end });
+    }
   }
-  if (nextSlotToday) {
-    const text = `open vanaf ${nextSlotToday.start_time}`;
-    return verified ? `Vandaag ${text}` : hedge(text);
-  }
-  return verified ? 'Vandaag gesloten' : hedge('gesloten vandaag');
+  return merged;
 }
+
+function badgeTextNl(slots: TimeRange[], timeHHMM: string): string {
+  const active = slots.find((s) => s.start <= timeHHMM && timeHHMM < s.end);
+  if (active) return `Open tot ${active.end}`;
+  const next = slots.find((s) => s.start > timeHHMM);
+  return next ? `Vandaag open vanaf ${next.start}` : 'Vandaag gesloten';
+}
+
+const CHECK_WEBSITE_NL = 'Aangepaste tijden mogelijk — check de website van het zwembad.';
 
 export function buildVenueNowView(payload: VenueNowPayload, now: Date): VenueNowView {
   const { isoDate, isoDayOfWeek, timeHHMM } = toAmsterdamNow(now);
-  const holiday = payload.holidays.find((h) => h.date === isoDate) ?? null;
-  const vacation = payload.vacations.find((v) => v.from <= isoDate && isoDate <= v.to) ?? null;
-
-  const resolution = resolveVenueScheduleAndAlerts({
-    todayIsoDate: isoDate,
-    isOutdoorOrOpenWater: false,
-    vacationRegion: payload.region,
-    publicHolidayNameNl: holiday?.name ?? null,
-    activeVacationNameNl: vacation?.name ?? null,
-    knmiAlert: null,
-    outdoorWaterQualityState: 'CLEAN_APPROVED',
-    outdoorWaterTempCelsius: null,
-    periods: [],
-  });
-
-  const status = evaluateCurrentOpenStatus(
-    payload.slots.map((s) => ({
-      day_of_week: s.day,
-      activity_type: 'BANENZWEMMEN',
-      label_nl: s.label,
-      start_time: s.start,
-      end_time: s.end,
-    })),
-    { isoDayOfWeek, currentTimeHHMM: timeHHMM }
-  );
+  const holiday = payload.holidays.find((h) => h.date === isoDate);
+  const vacation = payload.vacations.find((v) => v.from <= isoDate && isoDate <= v.to);
+  const region = payload.region.charAt(0).toUpperCase() + payload.region.slice(1);
+  const bannerNl = holiday
+    ? `Let op: vandaag is het ${holiday.name}. ${CHECK_WEBSITE_NL}`
+    : vacation
+      ? `Let op: het is ${vacation.name} (Regio ${region}). ${CHECK_WEBSITE_NL}`
+      : null;
 
   // A holiday or vacation may change the roster, so the regular schedule is not evidence then.
-  const verified = !holiday && !vacation && isFreshVerification(payload.verifiedAt, now.getTime());
+  const verified = !bannerNl && isFreshVerification(payload.verifiedAt, now.getTime());
 
   return {
-    badge: { tone: verified ? 'VERIFIED' : 'UNVERIFIED', textNl: badgeTextNl(status, verified) },
-    bannerNl: resolution.bannerSeverity !== 'NONE' ? resolution.bannerNl : null,
+    badge: verified ? { textNl: badgeTextNl(mergedSlotsOn(payload.slots, isoDayOfWeek), timeHHMM) } : null,
+    bannerNl,
   };
 }

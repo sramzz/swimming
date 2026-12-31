@@ -34,6 +34,13 @@ describe('findUnsourcedClaims', () => {
     expect(findUnsourcedClaims('<span>Zwemseizoen:</span><p>geen actief toezicht, onbewaakt</p>')).toEqual([]);
   });
 
+  it('flags the hedged "now" guess that template timetables made wrong most days', () => {
+    expect(findUnsourcedClaims('<div>Waarschijnlijk gesloten vandaag — check de website</div>')).toEqual([
+      'Waarschijnlijk gesloten',
+    ]);
+    expect(findUnsourcedClaims('<div>Openingstijden niet gecontroleerd — check de website</div>')).toEqual([]);
+  });
+
   it('lists every phrase only once', () => {
     expect(new Set(UNSOURCED_CLAIM_PHRASES).size).toBe(UNSOURCED_CLAIM_PHRASES.length);
   });

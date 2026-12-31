@@ -294,9 +294,11 @@ const breadcrumbJsonLd = {
     {/* Facility Header & Delen / Opslaan Actions (Photo 4) */}
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6">
       <div>
-        {/* Reserved line, filled by the browser: two lines of 14px still fit, so nothing shifts. */}
+        {/* Reserved line: a static note that only a verified schedule's badge replaces in the browser. Two lines of 14px still fit, so nothing shifts. */}
         {venueNowPayloadJson && (
-          <div data-venue-now-badge class="min-h-[28px] w-fit flex items-center rounded-full text-xs leading-[14px] font-bold mb-2"></div>
+          <div data-venue-now-badge class="min-h-[28px] w-fit flex items-center rounded-full px-3 bg-surface-subtle text-text-muted text-xs leading-[14px] font-bold mb-2">
+            Openingstijden niet gecontroleerd — check de website
+          </div>
         )}
         {isUnverifiedSeasonalPool && (
           <p class="text-xs font-bold text-text-muted mb-2">

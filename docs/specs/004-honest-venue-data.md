@@ -90,6 +90,8 @@ A pure function in `src/domain/` classifies each displayed value as `VERIFIED` (
 - **No layout shift:** the badge and banner slots have reserved space in the static HTML. Without JavaScript they stay empty; the timetable itself is always in the static HTML.
 - Remove the hard-coded `period-herfst`, `todayIsoDate`, `activeVacationNameNl`, `isoDayOfWeek: 3`, `currentTimeHHMM: '08:15'` from the page.
 
+Amended 2026-12-31 (final review): template timetables made the hedged badge wrong on most days; unverified schedules show a static note instead ("Openingstijden niet gecontroleerd — check de website"); only verified schedules get a live badge.
+
 ### 6.3 School-holiday and public-holiday dates (real data)
 
 - `nl_school_vacations` holds only three autumn-2026 rows, and `syncSchoolVacations` falls back to hard-coded dates that disagree with the table (Midden: 17–25 Oct in the DB, 24 Oct–1 Nov in code). Replace the fallback with the official Rijksoverheid open-data source for school holidays (current and next school year), fetched by an ingestion CLI into local SQLite. The build reads SQLite only (AGENTS.md: no network in `pnpm build`).
