@@ -103,6 +103,25 @@ export interface SwimOfferingRow {
   distance_km?: number;
 }
 
+export type ScheduleVerificationState = 'VERIFIED_PUBLISHED' | 'CONFIRMED_REGULAR' | 'UNCONFIRMED_FALLBACK';
+
+export interface RegularSchedulePeriod {
+  verification_state: ScheduleVerificationState;
+  verified_at: string | null;
+}
+
+export type WaterQualityState =
+  | 'CLEAN_APPROVED'
+  | 'WARNING_BLAUWALG'
+  | 'WARNING_ZWEMMERSJEUK'
+  | 'NEGATIVE_SWIM_ADVICE'
+  | 'SWIMMING_BAN';
+
+export interface ZwemwaterQuality {
+  state: WaterQualityState;
+  harvested_at: string;
+}
+
 export interface VenueDetail extends VenueRow {
   basins: BasinRow[];
   tariffs: TariffRow[];
@@ -110,6 +129,8 @@ export interface VenueDetail extends VenueRow {
   offerings: SwimOfferingRow[];
   outdoor_temp_celsius: number | null;
   wetsuit_advice_nl: string | null;
+  regular_period: RegularSchedulePeriod | null;
+  water_quality: ZwemwaterQuality | null;
 }
 
 export function getVenueByCityAndSlug(
@@ -152,8 +173,29 @@ export function getVenueByCityAndSlug(
     .all(venue.id) as SwimOfferingRow[];
 
   const outdoor = db
-    .prepare('SELECT water_temp_celsius, wetsuit_advice_nl FROM outdoor_conditions WHERE venue_id = ? AND is_current = 1')
-    .get(venue.id) as { water_temp_celsius: number | null; wetsuit_advice_nl: string | null } | undefined;
+    .prepare(
+      `SELECT water_temp_celsius, wetsuit_advice_nl, water_quality_state, measured_at, source_authority
+       FROM outdoor_conditions
+       WHERE venue_id = ? AND is_current = 1`
+    )
+    .get(venue.id) as
+    | {
+        water_temp_celsius: number | null;
+        wetsuit_advice_nl: string | null;
+        water_quality_state: WaterQualityState;
+        measured_at: string;
+        source_authority: string;
+      }
+    | undefined;
+
+  const regularPeriod = db
+    .prepare(
+      `SELECT verification_state, verified_at FROM schedule_periods
+       WHERE venue_id = ? AND schedule_type IN ('REGULAR_WINTER', 'REGULAR_SUMMER')
+       ORDER BY priority DESC, id ASC
+       LIMIT 1`
+    )
+    .get(venue.id) as RegularSchedulePeriod | undefined;
 
   return {
     ...venue,
@@ -163,7 +205,36 @@ export function getVenueByCityAndSlug(
     offerings,
     outdoor_temp_celsius: outdoor?.water_temp_celsius ?? null,
     wetsuit_advice_nl: outdoor?.wetsuit_advice_nl ?? null,
+    regular_period: regularPeriod ?? null,
+    water_quality:
+      outdoor?.source_authority === 'ZWEMWATER_NL'
+        ? { state: outdoor.water_quality_state, harvested_at: outdoor.measured_at }
+        : null,
   };
+}
+
+export interface SchoolVacationWindow {
+  name: string;
+  /** ISO 'YYYY-MM-DD', inclusive. */
+  from: string;
+  /** ISO 'YYYY-MM-DD', inclusive. */
+  to: string;
+}
+
+/** School holidays in a region that have not ended before `fromIsoDate`, earliest first. */
+export function listSchoolVacationsForRegion(
+  db: SqliteDatabase,
+  region: 'noord' | 'midden' | 'zuid',
+  fromIsoDate: string
+): SchoolVacationWindow[] {
+  return db
+    .prepare(
+      `SELECT vacation_name AS name, start_date AS "from", end_date AS "to"
+       FROM nl_school_vacations
+       WHERE region = ? AND end_date >= ?
+       ORDER BY start_date ASC`
+    )
+    .all(region, fromIsoDate) as SchoolVacationWindow[];
 }
 
 const VENUE_ENRICHED_SELECT = `

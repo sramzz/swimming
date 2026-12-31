@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { createDatabase, applyDetailedSchema } from '@/db/client';
+import { createDatabase, applyDetailedSchema, type SqliteDatabase } from '@/db/client';
+import { seedInitialDataset } from '@/db/seed';
 import {
+  getVenueByCityAndSlug,
   isDistinctSubWoonplaats,
   listIndexableWoonplaatsen,
+  listSchoolVacationsForRegion,
   listWoonplaatsenByMunicipality,
   resolveLocationBySlug,
 } from '@/db/queries';
@@ -284,5 +287,127 @@ describe('disambiguateZwemwaterName pure helper', () => {
     expect(name1).toBe('Zandvoort (Boulevard Barnaart - 38791)');
     expect(name2).toBe('Zandvoort (Boulevard Barnaart - 39020)');
     expect(name1.toLowerCase()).not.toBe(name2.toLowerCase());
+  });
+});
+
+function createSeededDb(): SqliteDatabase {
+  const db = createDatabase(':memory:');
+  applyDetailedSchema(db);
+  seedInitialDataset(db);
+  return db;
+}
+
+function insertCondition(
+  db: SqliteDatabase,
+  venueId: string,
+  sourceAuthority: string,
+  waterQualityState: string,
+  measuredAt: string,
+  isCurrent = 1
+): void {
+  db.prepare(
+    `INSERT INTO outdoor_conditions (id, venue_id, source_authority, water_quality_state, measured_at, is_current)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(`cond-test-${venueId}-${isCurrent}`, venueId, sourceAuthority, waterQualityState, measuredAt, isCurrent);
+}
+
+describe('getVenueByCityAndSlug trust data', () => {
+  it('exposes the verification state of the regular schedule period', () => {
+    const db = createSeededDb();
+
+    expect(getVenueByCityAndSlug(db, 'amsterdam', 'de-mirandabad')?.regular_period).toEqual({
+      verification_state: 'VERIFIED_PUBLISHED',
+      verified_at: '2026-10-01T10:00:00Z',
+    });
+
+    db.close();
+  });
+
+  it('picks the highest-priority regular period and ignores other schedule types', () => {
+    const db = createSeededDb();
+    const insertPeriod = db.prepare(
+      `INSERT INTO schedule_periods (id, venue_id, schedule_type, title_nl, valid_from, valid_to, priority, verification_state, verified_at)
+       VALUES (?, 'venue-de-mirandabad', ?, 'Test', '2026-07-01', '2026-08-31', ?, ?, NULL)`
+    );
+    insertPeriod.run('sched-test-summer', 'REGULAR_SUMMER', 20, 'CONFIRMED_REGULAR');
+    insertPeriod.run('sched-test-holiday', 'PUBLIC_HOLIDAY', 100, 'UNCONFIRMED_FALLBACK');
+
+    expect(getVenueByCityAndSlug(db, 'amsterdam', 'de-mirandabad')?.regular_period).toEqual({
+      verification_state: 'CONFIRMED_REGULAR',
+      verified_at: null,
+    });
+
+    db.close();
+  });
+
+  it('returns null regular_period and water_quality when there is no data', () => {
+    const db = createSeededDb();
+    db.prepare(`DELETE FROM schedule_periods WHERE venue_id = 'venue-de-mirandabad'`).run();
+
+    const venue = getVenueByCityAndSlug(db, 'amsterdam', 'de-mirandabad');
+    expect(venue?.regular_period).toBeNull();
+    expect(venue?.water_quality).toBeNull();
+
+    db.close();
+  });
+
+  it('exposes current Zwemwater.nl water quality with its harvest date', () => {
+    const db = createSeededDb();
+    insertCondition(db, 'venue-de-mirandabad', 'ZWEMWATER_NL', 'WARNING_BLAUWALG', '2026-11-09T20:37:18.038Z');
+
+    expect(getVenueByCityAndSlug(db, 'amsterdam', 'de-mirandabad')?.water_quality).toEqual({
+      state: 'WARNING_BLAUWALG',
+      harvested_at: '2026-11-09T20:37:18.038Z',
+    });
+
+    db.close();
+  });
+
+  it('ignores Zwemwater.nl rows that are no longer current', () => {
+    const db = createSeededDb();
+    insertCondition(db, 'venue-de-mirandabad', 'ZWEMWATER_NL', 'SWIMMING_BAN', '2026-08-01T00:00:00Z', 0);
+
+    expect(getVenueByCityAndSlug(db, 'amsterdam', 'de-mirandabad')?.water_quality).toBeNull();
+
+    db.close();
+  });
+
+  it('does not attribute a Rijkswaterstaat row to Zwemwater.nl but keeps its temperature and advice', () => {
+    const db = createSeededDb();
+    const { municipality_slug, slug } = db
+      .prepare(`SELECT municipality_slug, slug FROM venues WHERE id = 'venue-gaasperplas'`)
+      .get() as { municipality_slug: string; slug: string };
+
+    const venue = getVenueByCityAndSlug(db, municipality_slug, slug);
+    expect(venue?.water_quality).toBeNull();
+    expect(venue?.outdoor_temp_celsius).toBe(14.2);
+    expect(venue?.wetsuit_advice_nl).toBe('Wetsuit vereist (3-5mm) + zwemboei');
+
+    db.close();
+  });
+});
+
+describe('listSchoolVacationsForRegion', () => {
+  it('returns only the region rows ending on or after the date, sorted by start date', () => {
+    const db = createDatabase(':memory:');
+    applyDetailedSchema(db);
+
+    const insert = db.prepare(
+      `INSERT INTO nl_school_vacations (id, school_year, vacation_name, region, start_date, end_date, scrape_trigger_date)
+       VALUES (?, '2026-2027', ?, ?, ?, ?, '2026-01-01')`
+    );
+    insert.run('t-voorjaar-noord', 'Voorjaarsvakantie', 'noord', '2027-02-20', '2027-02-28');
+    insert.run('t-kerst-noord', 'Kerstvakantie', 'noord', '2026-12-19', '2027-01-03');
+    insert.run('t-herfst-noord', 'Herfstvakantie', 'noord', '2026-10-17', '2026-10-25');
+    insert.run('t-mei-noord', 'Meivakantie', 'noord', '2027-04-24', '2027-05-02');
+    insert.run('t-kerst-zuid', 'Kerstvakantie', 'zuid', '2026-12-19', '2027-01-03');
+
+    expect(listSchoolVacationsForRegion(db, 'noord', '2027-01-03')).toEqual([
+      { name: 'Kerstvakantie', from: '2026-12-19', to: '2027-01-03' },
+      { name: 'Voorjaarsvakantie', from: '2027-02-20', to: '2027-02-28' },
+      { name: 'Meivakantie', from: '2027-04-24', to: '2027-05-02' },
+    ]);
+
+    db.close();
   });
 });
