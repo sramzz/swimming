@@ -99,20 +99,11 @@ export function seedInitialDataset(db: SqliteDatabase): void {
     ];
     for (const p of pc4List) upsertPc4.run(p);
 
-    // 4. Dutch Public Holidays & School Vacations
+    // 4. Dutch Public Holidays (school vacations come from `pnpm harvest:holidays`)
     db.prepare(`
       INSERT INTO nl_public_holidays (holiday_date, name_nl, is_national)
       VALUES ('2026-04-27', 'Koningsdag', 1), ('2026-12-25', 'Eerste Kerstdag', 1), ('2026-12-26', 'Tweede Kerstdag', 1)
       ON CONFLICT(holiday_date) DO NOTHING
-    `).run();
-
-    db.prepare(`
-      INSERT INTO nl_school_vacations (id, school_year, vacation_name, region, start_date, end_date, scrape_trigger_date)
-      VALUES
-        ('2026-herfst-noord', '2026-2027', 'Herfstvakantie', 'noord', '2026-10-17', '2026-10-25', '2026-10-03'),
-        ('2026-herfst-midden', '2026-2027', 'Herfstvakantie', 'midden', '2026-10-17', '2026-10-25', '2026-10-03'),
-        ('2026-herfst-zuid', '2026-2027', 'Herfstvakantie', 'zuid', '2026-10-24', '2026-11-01', '2026-10-10')
-      ON CONFLICT(id) DO NOTHING
     `).run();
 
     // 5. Flagship Venues from Mockups

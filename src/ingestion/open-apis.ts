@@ -52,47 +52,28 @@ export function computeWetsuitAdvice(tempCelsius: number | null): string {
   return 'Zwemkleding volstaat (watertemperatuur >= 20°C)';
 }
 
+/** Replaces every row of the fetched school years. Rejects, writing nothing, on an empty result. */
 export async function syncSchoolVacations(
   db: SqliteDatabase,
-  fetcher?: () => Promise<SchoolVacationItem[]>
+  fetcher: () => Promise<SchoolVacationItem[]>
 ): Promise<{ syncedCount: number }> {
-  const items = fetcher
-    ? await fetcher()
-    : [
-        {
-          schoolYear: '2026-2027',
-          vacationName: 'Herfstvakantie',
-          region: 'noord' as const,
-          startDate: '2026-10-17',
-          endDate: '2026-10-25',
-        },
-        {
-          schoolYear: '2026-2027',
-          vacationName: 'Herfstvakantie',
-          region: 'midden' as const,
-          startDate: '2026-10-24',
-          endDate: '2026-11-01',
-        },
-        {
-          schoolYear: '2026-2027',
-          vacationName: 'Herfstvakantie',
-          region: 'zuid' as const,
-          startDate: '2026-10-24',
-          endDate: '2026-11-01',
-        },
-      ];
+  const items = await fetcher();
+  if (items.length === 0) {
+    throw new Error('No school vacations fetched; existing rows left untouched');
+  }
+
+  const deleteYear = db.prepare('DELETE FROM nl_school_vacations WHERE school_year = ?');
 
   const stmt = db.prepare(
     `INSERT INTO nl_school_vacations (
       id, school_year, vacation_name, region, start_date, end_date, scrape_trigger_date
-    ) VALUES (@id, @schoolYear, @vacationName, @region, @startDate, @endDate, @scrapeTriggerDate)
-    ON CONFLICT(id) DO UPDATE SET
-      start_date = excluded.start_date,
-      end_date = excluded.end_date,
-      scrape_trigger_date = excluded.scrape_trigger_date`
+    ) VALUES (@id, @schoolYear, @vacationName, @region, @startDate, @endDate, @scrapeTriggerDate)`
   );
 
-  const insertMany = db.transaction((rows: SchoolVacationItem[]) => {
+  const replaceYears = db.transaction((rows: SchoolVacationItem[]) => {
+    for (const schoolYear of new Set(rows.map((r) => r.schoolYear))) {
+      deleteYear.run(schoolYear);
+    }
     for (const item of rows) {
       const id = `${item.schoolYear}-${item.vacationName.toLowerCase()}-${item.region}`;
       const scrapeTriggerDate = subtractDays(item.startDate, 14);
@@ -108,7 +89,7 @@ export async function syncSchoolVacations(
     }
   });
 
-  insertMany(items);
+  replaceYears(items);
   return { syncedCount: items.length };
 }
 

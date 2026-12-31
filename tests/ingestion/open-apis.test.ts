@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { createDatabase, applyDetailedSchema } from '@/db/client';
 import {
@@ -5,6 +6,7 @@ import {
   syncWeatherAlerts,
   syncOutdoorWaterConditions,
 } from '@/ingestion/open-apis';
+import { parseRijksoverheidSchoolHolidays } from '@/ingestion/school-holidays-parser';
 
 describe('Dutch Open Data Syncers (Rijksoverheid, KNMI, Rijkswaterstaat/Zwemwater.nl)', () => {
   it('syncs Rijksoverheid school vacation windows into nl_school_vacations with 14-day scrape trigger', async () => {
@@ -46,6 +48,47 @@ describe('Dutch Open Data Syncers (Rijksoverheid, KNMI, Rijkswaterstaat/Zwemwate
     expect(rows[1].id).toBe('2026-2027-herfstvakantie-noord');
     expect(rows[1].scrape_trigger_date).toBe('2026-10-03'); // 14 days before 2026-10-17
 
+    db.close();
+  });
+
+  it('replaces all rows of the fetched school year, removing stale ids', async () => {
+    const db = createDatabase(':memory:');
+    applyDetailedSchema(db);
+    db.prepare(
+      `INSERT INTO nl_school_vacations (id, school_year, vacation_name, region, start_date, end_date, scrape_trigger_date)
+       VALUES ('2026-herfst-noord', '2026-2027', 'Herfstvakantie', 'noord', '2026-10-17', '2026-10-25', '2026-10-03')`
+    ).run();
+    const items = parseRijksoverheidSchoolHolidays(
+      JSON.parse(fs.readFileSync('tests/fixtures/rijksoverheid/schoolholidays-2026-2027.json', 'utf-8'))
+    );
+
+    const result = await syncSchoolVacations(db, async () => items);
+
+    expect(result.syncedCount).toBe(15);
+    const ids = (db.prepare('SELECT id FROM nl_school_vacations').all() as Array<{ id: string }>).map(
+      (r) => r.id
+    );
+    expect(ids).toHaveLength(15);
+    expect(ids).not.toContain('2026-herfst-noord');
+    expect(ids).toContain('2026-2027-herfstvakantie-noord');
+
+    db.close();
+  });
+
+  it.each([
+    ['rejects', () => Promise.reject(new Error('HTTP 503')), 'HTTP 503'],
+    ['returns no items', () => Promise.resolve([]), 'No school vacations fetched'],
+  ])('leaves existing rows untouched and rejects when the fetcher %s', async (_label, fetcher, message) => {
+    const db = createDatabase(':memory:');
+    applyDetailedSchema(db);
+    db.prepare(
+      `INSERT INTO nl_school_vacations (id, school_year, vacation_name, region, start_date, end_date, scrape_trigger_date)
+       VALUES ('2026-herfst-noord', '2026-2027', 'Herfstvakantie', 'noord', '2026-10-17', '2026-10-25', '2026-10-03')`
+    ).run();
+
+    await expect(syncSchoolVacations(db, fetcher)).rejects.toThrow(message);
+
+    expect(db.prepare('SELECT id FROM nl_school_vacations').all()).toEqual([{ id: '2026-herfst-noord' }]);
     db.close();
   });
 

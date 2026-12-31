@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "db:seed": "tsx src/cli/run-seed.ts",
     "harvest:pools": "tsx src/cli/harvest-national-pools.ts",
+    "harvest:holidays": "tsx src/cli/harvest-school-holidays.ts",
     "ingest:national": "tsx src/cli/ingest-national.ts",
     "sync:venue": "tsx src/cli/sync.ts venue",
     "sync:scheduled": "tsx src/cli/sync.ts scheduled",
