@@ -1,4 +1,6 @@
 import type { VenueRow } from '../db/queries';
+import { isShowableVenueLabel } from './data-trust';
+import { parseVenuePhotos } from './venue-photos';
 import { filterValidMapVenues } from './map-bounds';
 import { rankVenuesMultiCityRecommended } from './multi-city-ranking';
 
@@ -60,7 +62,9 @@ export function toHomepageVenue(v: VenueRow): VenueRow {
     operator_name: v.operator_name,
     is_nrz_licensed: v.is_nrz_licensed,
     is_knzb_affiliated: v.is_knzb_affiliated,
-    municipal_keurmerk_label: v.municipal_keurmerk_label,
+    municipal_keurmerk_label: isShowableVenueLabel(v.municipal_keurmerk_label, v.venue_type)
+      ? v.municipal_keurmerk_label
+      : null,
     primary_water_treatment: v.primary_water_treatment,
     has_wheelchair_lift: v.has_wheelchair_lift,
     has_accessible_changing: v.has_accessible_changing,
@@ -76,8 +80,11 @@ export function toHomepageVenue(v: VenueRow): VenueRow {
     rating_score: v.rating_score,
     rating_count: v.rating_count,
     min_single_price_cents: v.min_single_price_cents,
-    featured_badge_nl: v.featured_badge_nl,
-    hero_photos_json: v.hero_photos_json,
+    featured_badge_nl: isShowableVenueLabel(v.featured_badge_nl, v.venue_type)
+      ? v.featured_badge_nl
+      : null,
+    // URLs only: parseVenuePhotos derives every caption, so stored captions would be dead weight.
+    hero_photos_json: JSON.stringify(parseVenuePhotos(v).map(({ url }) => ({ url }))),
     lastmod_at: v.lastmod_at,
     default_temp_celsius: v.default_temp_celsius,
     default_basin_name_nl: v.default_basin_name_nl,

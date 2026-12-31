@@ -10,6 +10,7 @@ import {
   selectHomepageInitialVenues,
   toHomepageVenue,
 } from '@/domain/homepage-venues';
+import { parseVenuePhotos } from '@/domain/venue-photos';
 
 /**
  * Why this exists: the homepage used to inline all ~1,600 venues twice as island props
@@ -51,7 +52,7 @@ describe('homepage venue payload (toHomepageVenue)', () => {
     expect(slim.venue_type).toBe(sample.venue_type);
     expect(slim.lat).toBe(sample.lat);
     expect(slim.lng).toBe(sample.lng);
-    expect(slim.hero_photos_json).toBe(sample.hero_photos_json);
+    expect(parseVenuePhotos(slim)).toEqual(parseVenuePhotos(sample));
     expect(slim.woonplaats_slug).toBe(sample.woonplaats_slug);
     expect(slim.woonplaats_name).toBe(sample.woonplaats_name);
     expect(slim.rating_score).toBe(sample.rating_score);
@@ -65,6 +66,35 @@ describe('homepage venue payload (toHomepageVenue)', () => {
     const bytes = Buffer.byteLength(JSON.stringify(venues.map(toHomepageVenue)), 'utf-8');
     const fullBytes = Buffer.byteLength(JSON.stringify(venues), 'utf-8');
     expect(bytes).toBeLessThan(fullBytes * 0.8);
+  });
+
+  it('withholds badge and keurmerk labels that no source backs', () => {
+    const delivered = toHomepageVenue({
+      ...venues[0],
+      venue_type: 'OUTDOOR_SEASONAL_POOL',
+      featured_badge_nl: 'Populairste Keuze',
+      municipal_keurmerk_label: 'Keurmerk Veilig & Schoon',
+    });
+    expect(delivered.featured_badge_nl).toBeNull();
+    expect(delivered.municipal_keurmerk_label).toBeNull();
+  });
+
+  it('keeps labels that only describe the venue', () => {
+    const delivered = toHomepageVenue({
+      ...venues[0],
+      venue_type: 'OUTDOOR_SEASONAL_POOL',
+      featured_badge_nl: 'Verwarmd Buitenbad',
+    });
+    expect(delivered.featured_badge_nl).toBe('Verwarmd Buitenbad');
+  });
+
+  it('ships photo URLs only, never the stored captions the site does not show', () => {
+    const delivered = venues.map(toHomepageVenue);
+    const keys = new Set(
+      delivered.flatMap((v) => (JSON.parse(v.hero_photos_json!) as object[]).map((photo) => Object.keys(photo).join()))
+    );
+    expect([...keys]).toEqual(['url']);
+    expect(delivered.map(parseVenuePhotos)).toEqual(venues.map(parseVenuePhotos));
   });
 
   it('serves the lazily loaded dataset from a stable static path', () => {

@@ -37,25 +37,19 @@ describe.skipIf(!built)('venue pages', () => {
   });
 });
 
-// Skipped until Task 10 of spec 004 removes these claims.
-// oxlint-disable-next-line jest/no-disabled-tests -- temporary, see the comment above
-describe.skip('hub pages', () => {
+describe.skipIf(!built)('hub pages', () => {
   it('make no unsourced claims', () => {
     expect(offenders('hubs')).toEqual([]);
   });
 });
 
-// Skipped until Task 10 of spec 004 removes these claims.
-// oxlint-disable-next-line jest/no-disabled-tests -- temporary, see the comment above
-describe.skip('homepage', () => {
+describe.skipIf(!built)('homepage', () => {
   it('makes no unsourced claims', () => {
     expect(offenders('homepage')).toEqual([]);
   });
 });
 
-// Skipped until Task 10 of spec 004 removes these claims.
-// oxlint-disable-next-line jest/no-disabled-tests -- temporary, see the comment above
-describe.skip('other pages', () => {
+describe.skipIf(!built)('other pages', () => {
   it('make no unsourced claims', () => {
     expect(offenders('other')).toEqual([]);
   });

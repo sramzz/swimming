@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
-import { mapCardChipNl, parseVenuePhotos } from '../../domain/venue-photos';
+import { galleryLabelNl, mapCardChipNl, parseVenuePhotos } from '../../domain/venue-photos';
+import { venueTypeLabelNl } from '../../domain/data-trust';
 import { rankVenuesMultiCityRecommended } from '../../domain/multi-city-ranking';
 import {
   filterValidMapVenues,
@@ -520,7 +521,7 @@ export default function ListingMapIsland({
                   onScroll={handleMapCardScroll}
                   role="group"
                   aria-roledescription="carousel"
-                  aria-label={`Foto's van ${selectedVenue.name}`}
+                  aria-label={galleryLabelNl(selectedPhotos, selectedVenue.name)}
                   class="carousel-scroll-track no-scrollbar w-full h-full"
                 >
                   {selectedPhotos.map((photo, idx) => (
@@ -617,7 +618,8 @@ export default function ListingMapIsland({
                     {selectedVenue.name}
                   </h4>
                   <p class="text-xs text-text-muted truncate capitalize">
-                    {selectedVenue.neighborhood_name ?? selectedVenue.municipality_slug}
+                    {selectedVenue.neighborhood_name ?? selectedVenue.municipality_slug} ·{' '}
+                    <span class="normal-case">{venueTypeLabelNl(selectedVenue.venue_type)}</span>
                   </p>
                 </div>
                 {selectedVenue.rating_score && (
@@ -632,7 +634,7 @@ export default function ListingMapIsland({
                   {selectedVenue.min_single_price_cents === 0
                     ? 'Gratis toegang'
                     : selectedVenue.min_single_price_cents
-                      ? `${formatEuroCentsNl(selectedVenue.min_single_price_cents)} / entree`
+                      ? `ca. ${formatEuroCentsNl(selectedVenue.min_single_price_cents)} / entree`
                       : selectedVenue.venue_type === 'OPEN_WATER_NATURAL'
                         ? 'Betaald terrein'
                         : 'Bekijk tarieven'}
@@ -650,12 +652,12 @@ export default function ListingMapIsland({
                     {selectedVenue.primary_water_treatment === 'SALT_ELECTROLYSIS'
                       ? '💧 Zout'
                       : selectedVenue.primary_water_treatment === 'NATURAL_UNTREATED'
-                        ? '🌊 Schoon'
+                        ? '🌊 Natuurwater'
                         : 'Chloor'}
                   </span>
-                  {selectedVenue.default_temp_celsius && (
+                  {selectedVenue.venue_type !== 'OPEN_WATER_NATURAL' && selectedVenue.default_temp_celsius && (
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-badge-teal-bg text-primary">
-                      {selectedVenue.default_temp_celsius.toFixed(1)}°C Bad
+                      ca. {selectedVenue.default_temp_celsius.toFixed(1)}°C (richtwaarde)
                     </span>
                   )}
                 </div>
@@ -665,7 +667,8 @@ export default function ListingMapIsland({
             {/* Active Pill Pointer Below Card */}
             <div class="mt-2.5 flex justify-center">
               <span class="inline-flex items-center gap-1 bg-text-charcoal text-surface-pure font-extrabold text-xs px-3 py-1 rounded-full shadow-md">
-                {formatMapMarkerLabel(selectedVenue)} ✓
+                {selectedVenue.min_single_price_cents ? 'ca. ' : ''}
+                {formatMapMarkerLabel(selectedVenue)}
               </span>
             </div>
           </div>

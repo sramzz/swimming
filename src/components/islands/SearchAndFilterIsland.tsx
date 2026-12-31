@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
-import { parseVenuePhotos } from '../../domain/venue-photos';
+import { galleryLabelNl, parseVenuePhotos } from '../../domain/venue-photos';
+import { isShowableVenueLabel, openWaterChipNl } from '../../domain/data-trust';
 import {
   FEATURED_DUTCH_CITIES,
   matchesVenueSearchQuery,
@@ -42,7 +43,6 @@ export type CategoryFilter =
 export type SortMode =
   | 'RECOMMENDED'
   | 'NEAREST_ME'
-  | 'SHORTEST_WAITLIST'
   | 'WARMEST_WATER';
 
 export default function SearchAndFilterIsland({
@@ -368,10 +368,6 @@ export default function SearchAndFilterIsland({
   let filtered: VenueRow[];
   if (sortMode === 'NEAREST_ME' && userCoords) {
     filtered = rankVenuesByUserLocation(baseMatches, userCoords.lat, userCoords.lng);
-  } else if (sortMode === 'SHORTEST_WAITLIST') {
-    filtered = [...baseMatches].sort(
-      (a, b) => (a.min_waitlist_weeks ?? 999) - (b.min_waitlist_weeks ?? 999)
-    );
   } else if (sortMode === 'WARMEST_WATER') {
     filtered = [...baseMatches].sort(
       (a, b) => (b.default_temp_celsius ?? 0) - (a.default_temp_celsius ?? 0)
@@ -473,12 +469,6 @@ export default function SearchAndFilterIsland({
     let subtitleNl = venue.default_basin_name_nl
       ? `${cityLabel} • ${venue.default_basin_name_nl}`
       : cityLabel;
-    if (venue.slug === 'sportfondsenbad-oost') subtitleNl = 'Amsterdam • 25m Wedstrijdbad & Peuterbad';
-    if (venue.slug === 'de-mirandabad') subtitleNl = 'Amsterdam • Subtropisch golfslagbad & Buitenbad';
-    if (venue.slug === 'sloterparkbad') subtitleNl = 'Amsterdam • Diploma A, B & C Specialist';
-    if (venue.slug === 'gaasperplas-open-water') subtitleNl = 'Amsterdam • Natuurwater keurmerk';
-    if (venue.slug === 'tongelreep-zwemparadijs') subtitleNl = 'Eindhoven • 50m Olympisch bad & Recreatie';
-    if (venue.slug === 'ra-sports-swimming-utrecht') subtitleNl = 'Utrecht • Privéles & Kleine groepen';
 
     if (sortMode === 'NEAREST_ME' && userCoords) {
       const distKm = haversineDistanceKm(userCoords.lat, userCoords.lng, venue.lat, venue.lng);
@@ -524,7 +514,7 @@ export default function SearchAndFilterIsland({
             onScroll={(e) => handleTrackScroll(venue.id, photos.length, e)}
             role="group"
             aria-roledescription="carousel"
-            aria-label={`Foto's van ${venue.name}`}
+            aria-label={galleryLabelNl(photos, venue.name)}
             class="carousel-scroll-track no-scrollbar w-full h-full"
           >
             {photos.map((photo, slideIdx) => (
@@ -551,19 +541,14 @@ export default function SearchAndFilterIsland({
           </div>
 
           {/* Top-Left Featured Badge */}
-          {venue.featured_badge_nl && (
+          {isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type) && (
             <span
               class={`absolute top-3 left-3 text-[11px] px-2.5 py-1 rounded-full font-bold shadow-sm flex items-center gap-1 pointer-events-none ${
-                venue.venue_type === 'OPEN_WATER_NATURAL'
+                isOpenWater
                   ? 'bg-accent-seasonal text-on-primary'
-                  : venue.featured_badge_nl === 'Populairste Keuze'
-                    ? 'bg-text-charcoal text-surface-pure'
-                    : venue.featured_badge_nl.includes('NRZ')
-                      ? 'bg-primary-container text-on-primary'
-                      : 'bg-badge-teal-bg text-primary-container border border-primary/20'
+                  : 'bg-badge-teal-bg text-primary-container border border-primary/20'
               }`}
             >
-              {venue.featured_badge_nl.includes('NRZ') && <span>✓</span>}
               {venue.featured_badge_nl}
             </span>
           )}
@@ -656,34 +641,25 @@ export default function SearchAndFilterIsland({
         {/* Subtitle */}
         <p class="text-sm text-text-muted mt-0.5 line-clamp-1">{subtitleNl}</p>
 
-        {/* Live Condition / Waitlist / Temperature Badge + Water Treatment Pill */}
+        {/* Lessons / Temperature Chip + Water Treatment Pill */}
         <div class="mt-2 flex flex-wrap items-center gap-1.5">
           {isOpenWater ? (
             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-amber-bg text-accent-seasonal font-bold border border-accent-seasonal/25">
               <span>❄️</span>
-              <span>
-                {temp
-                  ? `Watertemp: ${temp.toFixed(1)}°C • Wetsuit vereist (3-5mm)`
-                  : 'Natuurwater • Rijkswaterstaat controle'}
-              </span>
+              <span>{openWaterChipNl(venue.featured_badge_nl)}</span>
             </span>
-          ) : category === 'ZWEMLES' || venue.slug === 'sloterparkbad' || venue.slug === 'ra-sports-swimming-utrecht' ? (
+          ) : category === 'ZWEMLES' ? (
             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-teal-bg text-primary-container font-bold">
-              <span>⏳</span>
-              <span>
-                {venue.min_waitlist_weeks
-                  ? `Zwemles A • Wachttijd: ~${venue.min_waitlist_weeks} weken`
-                  : 'Zwemles A/B/C • Direct plek!'}
-              </span>
+              <span>🎓</span>
+              <span>Zwemlessen</span>
             </span>
           ) : (
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-teal-bg text-primary-container font-bold">
-              <span>🌡️</span>
-              <span>
-                Watertemp: {(temp ?? 28.0).toFixed(1)}°C •{' '}
-                {venue.venue_type === 'SUBTROPICAL_PARADISE' ? 'Golfslagbad actief' : 'Binnen open'}
+            temp && (
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-teal-bg text-primary-container font-bold">
+                <span>🌡️</span>
+                <span>ca. {temp.toFixed(1)}°C (richtwaarde)</span>
               </span>
-            </span>
+            )
           )}
 
           {/* Water Treatment Pill */}
@@ -695,7 +671,7 @@ export default function SearchAndFilterIsland({
           ) : venue.primary_water_treatment === 'NATURAL_UNTREATED' ? (
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200/80">
               <span class="text-cyan-600">🌊</span>
-              <span>Natuurwater (Onbehandeld / Schoon)</span>
+              <span>Natuurwater (onbehandeld)</span>
             </span>
           ) : (
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-subtle text-text-charcoal border border-border-hairline">
@@ -711,19 +687,18 @@ export default function SearchAndFilterIsland({
             {category === 'ZWEMLES' && venue.min_zwemles_monthly_cents ? (
               <>
                 <span class="text-sm font-extrabold text-text-charcoal">
-                  Vanaf {formatEuroCentsNl(venue.min_zwemles_monthly_cents)}
+                  ca. {formatEuroCentsNl(venue.min_zwemles_monthly_cents)}
                 </span>
-                <span class="text-xs text-text-muted">/ maand (incl. diplomagarantie)</span>
+                <span class="text-xs text-text-muted">/ maand (indicatie)</span>
               </>
             ) : venue.min_single_price_cents === 0 ? (
               <>
                 <span class="text-sm font-extrabold text-text-charcoal">Gratis toegang</span>
-                <span class="text-xs text-text-muted">• Officiële zwemzone</span>
               </>
             ) : venue.min_single_price_cents ? (
               <>
                 <span class="text-sm font-extrabold text-text-charcoal">
-                  Vanaf {formatEuroCentsNl(venue.min_single_price_cents)}
+                  ca. {formatEuroCentsNl(venue.min_single_price_cents)}
                 </span>
                 <span class="text-xs text-text-muted">per entree</span>
               </>
@@ -1035,18 +1010,6 @@ export default function SearchAndFilterIsland({
 
           <button
             type="button"
-            onClick={() => setSortMode('SHORTEST_WAITLIST')}
-            class={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-              sortMode === 'SHORTEST_WAITLIST'
-                ? 'bg-text-charcoal text-surface-pure border-text-charcoal shadow-2xs'
-                : 'bg-surface-subtle hover:bg-surface-container text-text-charcoal border-border-hairline'
-            }`}
-          >
-            Kortste wachttijd les
-          </button>
-
-          <button
-            type="button"
             onClick={() => setSortMode('WARMEST_WATER')}
             class={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
               sortMode === 'WARMEST_WATER'
@@ -1260,13 +1223,13 @@ export default function SearchAndFilterIsland({
                       : 'border-border-hairline bg-surface-subtle'
                   }`}
                 >
-                  🌊 Schoon Natuurwater
+                  🌊 Natuurwater
                 </button>
               </div>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-border-hairline">
-              <p class="text-xs font-bold uppercase tracking-wider text-text-muted">Keurmerken &amp; Toegankelijkheid</p>
+              <p class="text-xs font-bold uppercase tracking-wider text-text-muted">Zwemles &amp; toegankelijkheid</p>
               <label htmlFor="filter-nrz-checkbox" class="flex items-center gap-3 text-sm text-text-charcoal cursor-pointer">
                 <input
                   id="filter-nrz-checkbox"
@@ -1275,7 +1238,7 @@ export default function SearchAndFilterIsland({
                   onChange={(e) => setOnlyNrzLicensed((e.target as HTMLInputElement).checked)}
                   class="w-4 h-4 rounded accent-primary"
                 />
-                <span>Alleen officiële NRZ Zwem-ABC licentiehouders</span>
+                <span>Met zwemlessen</span>
               </label>
               <label htmlFor="filter-wheelchair-checkbox" class="flex items-center gap-3 text-sm text-text-charcoal cursor-pointer">
                 <input

@@ -176,6 +176,22 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
     );
   });
 
+  it('puts no unsourced temperature or waiting time on a map pin', () => {
+    const freeOpenWater = makeVenue({
+      venue_type: 'OPEN_WATER_NATURAL',
+      min_single_price_cents: 0,
+      default_temp_celsius: 18,
+    });
+    const lessonsOnly = makeVenue({
+      name: 'Zwemschool Test',
+      min_single_price_cents: null,
+      min_waitlist_weeks: 6,
+    });
+
+    expect(formatMapMarkerLabel(freeOpenWater)).toBe('Gratis');
+    expect(formatMapMarkerLabel(lessonsOnly)).toBe('Zwemschool Tes');
+  });
+
   it('wires bidirectional list-map synchronization and area search in islands and homepage', () => {
     const mapIslandSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/islands/ListingMapIsland.tsx'),

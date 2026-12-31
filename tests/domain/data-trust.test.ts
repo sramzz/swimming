@@ -13,6 +13,7 @@ import {
   waitlistIndicationNl,
   waterQualityNoticeNl,
   diplomaTrackLabelNl,
+  openWaterChipNl,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -271,5 +272,18 @@ describe('diplomaTrackLabelNl', () => {
 
   it('falls back to Zwemles for an unknown track', () => {
     expect(diplomaTrackLabelNl('ADULT_BEGINNER')).toBe('Zwemles');
+  });
+});
+
+describe('openWaterChipNl', () => {
+  it.each(['Officiële Zwemplek', 'Waarschuwing Blauwalg', 'Negatief Zwemadvies', 'Zwemverbod'])(
+    'names Zwemwater.nl for a venue with a Zwemwater.nl badge (%s)',
+    (badge) => {
+      expect(openWaterChipNl(badge)).toBe('Natuurwater • Zwemwater.nl');
+    }
+  );
+
+  it.each(['Natuurwater', null, undefined])('names no source without Zwemwater.nl data (%s)', (badge) => {
+    expect(openWaterChipNl(badge)).toBe('Natuurwater');
   });
 });

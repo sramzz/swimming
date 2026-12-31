@@ -71,18 +71,13 @@ export function filterVenuesInBoundingBox(
 
 function formatBaseMarkerLabel(venue: VenueRow): string {
   if (venue.min_single_price_cents === 0) {
-    return venue.default_temp_celsius
-      ? `Natuur ${venue.default_temp_celsius.toFixed(0)}°C`
-      : 'Gratis';
+    return 'Gratis';
   }
   if (typeof venue.min_single_price_cents === 'number' && venue.min_single_price_cents > 0) {
     return formatEuroCentsNl(venue.min_single_price_cents);
   }
   if (venue.venue_type === 'OPEN_WATER_NATURAL') {
     return 'Betaald';
-  }
-  if (venue.min_waitlist_weeks) {
-    return `Les ~${venue.min_waitlist_weeks}w`;
   }
   return venue.name.slice(0, 14);
 }

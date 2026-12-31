@@ -60,6 +60,13 @@ const ZWEMWATER_LABELS = new Set([
 ]);
 const ZWEMWATER_QUALITY_PREFIX = /^EU Waterkwaliteit: /;
 
+/** Open-water card chip. Name Zwemwater.nl only when the venue's badge came from its data. */
+export function openWaterChipNl(featuredBadge: string | null | undefined): string {
+  return featuredBadge && ZWEMWATER_LABELS.has(featuredBadge)
+    ? 'Natuurwater • Zwemwater.nl'
+    : 'Natuurwater';
+}
+
 /** Claims of endorsement, popularity or freshness that no source backs. */
 const UNSOURCED_CLAIM =
   /offici|erken|certific|gecontroleerd|keurmerk|licentie|nrz|knzb|topsport|populair|direct beschikbaar|live|actue|mooiste|grootste|beste|award/i;

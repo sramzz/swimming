@@ -82,9 +82,9 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
     expect(indexAstro).toContain('Herfst Seizoen');
     expect(indexAstro).toContain('Binnenbaden');
     expect(indexAstro).toContain('Wellness');
-    // Official accreditation banner
-    expect(indexAstro).toContain('Officieel Erkend Platform');
-    expect(indexAstro).toContain('Zwemwater.nl Live Kwaliteit: 98% Schoon');
+    // The accreditation banner claimed endorsements no source backs (spec 004)
+    expect(indexAstro).not.toContain('Officieel Erkend Platform');
+    expect(indexAstro).not.toContain('98% Schoon');
 
     // SearchAndFilterIsland sorting & seasonal banner
     const searchIsland = fs.readFileSync(
@@ -94,7 +94,9 @@ describe('Airbnb Aquatic Discovery UI & Self-Hosted Photo Library', () => {
     expect(searchIsland).toContain('Aanbevolen');
     // No rating sort while no venue has a sourced rating (see no-unsourced-ratings.test.ts)
     expect(searchIsland).not.toContain('Hoogste waardering');
-    expect(searchIsland).toContain('Kortste wachttijd les');
+    // Every venue's minimum wait is 0, so this sort did nothing
+    expect(searchIsland).not.toContain('Kortste wachttijd les');
+    expect(searchIsland).not.toContain('SHORTEST_WAITLIST');
     expect(searchIsland).toContain('Watertemperatuur (Warmste)');
     expect(searchIsland).toContain('Zoutelektrolyse (Zoutwater)');
     expect(searchIsland).toContain('Buitenzwemmen stopt niet in de herfst');

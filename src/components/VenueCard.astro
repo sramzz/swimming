@@ -1,7 +1,8 @@
 ---
 import WaterTreatmentBadge from './WaterTreatmentBadge.astro';
 import { formatEuroCentsNl } from '../domain/seo-aggregator';
-import { parseVenuePhotos } from '../domain/venue-photos';
+import { galleryLabelNl, parseVenuePhotos } from '../domain/venue-photos';
+import { isShowableVenueLabel, openWaterChipNl } from '../domain/data-trust';
 import type { VenueRow } from '../db/queries';
 
 interface Props {
@@ -32,7 +33,7 @@ const filterCategory =
       data-venue-card-track
       role="group"
       aria-roledescription="carousel"
-      aria-label={`Foto's van ${venue.name}`}
+      aria-label={galleryLabelNl(photos, venue.name)}
       class="carousel-scroll-track no-scrollbar w-full h-full"
     >
       {photos.map((photo, idx) => (
@@ -56,14 +57,10 @@ const filterCategory =
         </a>
       ))}
     </div>
-    {venue.featured_badge_nl && (
+    {isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type) && (
       <span
         class={`absolute top-3 left-3 text-[11px] px-2.5 py-1 rounded-full font-bold shadow-sm pointer-events-none z-10 ${
-          venue.venue_type === 'OPEN_WATER_NATURAL'
-            ? 'bg-accent-seasonal text-on-primary'
-            : venue.featured_badge_nl === 'Populairste Keuze'
-              ? 'bg-text-charcoal text-surface-pure'
-              : 'bg-primary-container text-on-primary'
+          isOpenWater ? 'bg-accent-seasonal text-on-primary' : 'bg-primary-container text-on-primary'
         }`}
       >
         {venue.featured_badge_nl}
@@ -123,15 +120,15 @@ const filterCategory =
     {isOpenWater ? (
       <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-amber-bg text-accent-seasonal font-bold border border-accent-seasonal/25">
         <span>❄️</span>
-        <span>
-          {temp ? `Watertemp: ${temp.toFixed(1)}°C • Wetsuit advies` : 'Natuurwater • Rijkswaterstaat'}
-        </span>
+        <span>{openWaterChipNl(venue.featured_badge_nl)}</span>
       </span>
     ) : (
-      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-teal-bg text-primary-container font-bold">
-        <span>🌡️</span>
-        <span>Watertemp: {(temp ?? 28.0).toFixed(1)}°C • Binnen open</span>
-      </span>
+      temp && (
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-badge-teal-bg text-primary-container font-bold">
+          <span>🌡️</span>
+          <span>ca. {temp.toFixed(1)}°C (richtwaarde)</span>
+        </span>
+      )
     )}
     <WaterTreatmentBadge treatment={venue.primary_water_treatment} />
   </div>
@@ -141,7 +138,7 @@ const filterCategory =
       {venue.min_single_price_cents === 0
         ? 'Gratis toegang'
         : venue.min_single_price_cents
-          ? `Vanaf ${formatEuroCentsNl(venue.min_single_price_cents)}`
+          ? `ca. ${formatEuroCentsNl(venue.min_single_price_cents)}`
           : isOpenWater
             ? 'Betaald terrein'
             : 'Prijs op aanvraag'}
