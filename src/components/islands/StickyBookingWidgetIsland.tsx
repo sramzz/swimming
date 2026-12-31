@@ -91,7 +91,7 @@ export default function StickyBookingWidgetIsland(props: StickyWidgetProps) {
             )}
             {props.seasonTextNl && (
               <div class="flex items-center justify-between">
-                <span class="text-text-muted font-medium">Bewaakt seizoen:</span>
+                <span class="text-text-muted font-medium">Zwemseizoen:</span>
                 <span class="font-bold text-text-charcoal">1 mei – 30 sept</span>
               </div>
             )}
@@ -185,7 +185,7 @@ export default function StickyBookingWidgetIsland(props: StickyWidgetProps) {
         <div class="mt-3 py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-900 font-medium">
           <span class="text-emerald-600 shrink-0 text-sm">💧</span>
           <span>
-            Waterbehandeling: <strong class="font-bold">Zoutelektrolyse</strong> (ideaal voor gevoelige huid en allergieën)
+            Waterbehandeling: <strong class="font-bold">Zoutelektrolyse</strong> (volgens het zwembad)
           </span>
         </div>
       )}

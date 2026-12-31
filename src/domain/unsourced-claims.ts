@@ -24,6 +24,8 @@ export const UNSOURCED_CLAIM_PHRASES: readonly string[] = [
   'Gecontroleerd Zwemwater',
   'Rijkswaterstaat Synchroon',
   'Onbehandeld / Schoon',
+  'Bewaakt seizoen',
+  'allergieën',
 ];
 
 /** The phrases that occur in the HTML (case-sensitive), each once, in list order. */

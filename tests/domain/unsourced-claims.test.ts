@@ -26,6 +26,14 @@ describe('findUnsourcedClaims', () => {
     expect(findUnsourcedClaims('<span>Natuurwater (onbehandeld)</span>')).toEqual([]);
   });
 
+  it('flags the unsourced lifeguard and health claims', () => {
+    expect(findUnsourcedClaims('<span>Bewaakt seizoen:</span><p>ideaal bij allergieën</p>')).toEqual([
+      'Bewaakt seizoen',
+      'allergieën',
+    ]);
+    expect(findUnsourcedClaims('<span>Zwemseizoen:</span><p>geen actief toezicht, onbewaakt</p>')).toEqual([]);
+  });
+
   it('lists every phrase only once', () => {
     expect(new Set(UNSOURCED_CLAIM_PHRASES).size).toBe(UNSOURCED_CLAIM_PHRASES.length);
   });
