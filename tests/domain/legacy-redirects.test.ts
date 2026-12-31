@@ -20,6 +20,10 @@ describe('legacy venue URL redirects', () => {
     });
   });
 
+  it('sends the ambiguous old Egmond beach page to the Egmond aan Zee hub', () => {
+    expect(resolveLegacyRedirect('/zwembad/castricum/egmond')).toBe('/steden/egmond-aan-zee');
+  });
+
   it('returns null for current, unknown or near-miss paths', () => {
     expect(resolveLegacyRedirect('/zwembad/amsterdam/noorderparkbad')).toBeNull();
     expect(resolveLegacyRedirect('/zwembad/aa-en-hunze/hof-van-saksen-extra')).toBeNull();
