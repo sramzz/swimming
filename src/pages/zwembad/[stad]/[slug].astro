@@ -22,6 +22,7 @@ import {
 import { galleryLabelNl, parseVenuePhotos } from '../../../domain/venue-photos';
 import {
   classifyScheduleTrust,
+  diplomaTrackLabelNl,
   formatDutchDate,
   isExplicitlyFreeAccess,
   isShowableVenueLabel,
@@ -742,9 +743,6 @@ const breadcrumbJsonLd = {
                     </p>
                   </div>
                 </div>
-                <span class="text-[11px] font-bold px-2.5 py-1 bg-surface-pure rounded-full border border-border-hairline text-text-muted shrink-0 self-start sm:self-auto">
-                  Mastery
-                </span>
               </div>
             </div>
 
@@ -753,7 +751,7 @@ const breadcrumbJsonLd = {
               <div class="p-5 rounded-2xl border-2 border-primary/20 bg-badge-teal-bg/40 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-3">
                 <div class="space-y-1.5">
                   <h3 class="font-extrabold text-base text-text-charcoal">
-                    {o.provider_name} ({o.diploma_track})
+                    {diplomaTrackLabelNl(o.diploma_track)}
                   </h3>
                   <p class="text-sm text-text-muted">
                     {waitlistIndicationNl(o.current_waitlist_weeks_min, o.current_waitlist_weeks_max)}

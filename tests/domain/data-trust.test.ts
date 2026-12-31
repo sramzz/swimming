@@ -12,6 +12,7 @@ import {
   venueTypeLabelNl,
   waitlistIndicationNl,
   waterQualityNoticeNl,
+  diplomaTrackLabelNl,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -256,5 +257,19 @@ describe('waterQualityNoticeNl', () => {
 
   it('says nothing about clean water', () => {
     expect(waterQualityNoticeNl('CLEAN_APPROVED', harvested, 'In orde')).toBeNull();
+  });
+});
+
+describe('diplomaTrackLabelNl', () => {
+  it.each([
+    ['DIPLOMA_A', 'Zwemdiploma A'],
+    ['DIPLOMA_B', 'Zwemdiploma B'],
+    ['DIPLOMA_C', 'Zwemdiploma C'],
+  ])('names %s', (track, label) => {
+    expect(diplomaTrackLabelNl(track)).toBe(label);
+  });
+
+  it('falls back to Zwemles for an unknown track', () => {
+    expect(diplomaTrackLabelNl('ADULT_BEGINNER')).toBe('Zwemles');
   });
 });

@@ -21,6 +21,11 @@ describe('findUnsourcedClaims', () => {
     expect(findUnsourcedClaims('<p>Het strandje is momenteel afgesloten.</p>')).toEqual([]);
   });
 
+  it('flags the unsourced clean-water claim on the treatment badge', () => {
+    expect(findUnsourcedClaims('<span>Natuurwater (Onbehandeld / Schoon)</span>')).toEqual(['Onbehandeld / Schoon']);
+    expect(findUnsourcedClaims('<span>Natuurwater (onbehandeld)</span>')).toEqual([]);
+  });
+
   it('lists every phrase only once', () => {
     expect(new Set(UNSOURCED_CLAIM_PHRASES).size).toBe(UNSOURCED_CLAIM_PHRASES.length);
   });

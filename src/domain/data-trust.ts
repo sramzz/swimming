@@ -81,6 +81,16 @@ const VENUE_TYPE_LABELS_NL: Record<string, string> = {
   OPEN_WATER_NATURAL: 'Zwemwaterlocatie',
 };
 
+const DIPLOMA_TRACK_LABELS_NL: Record<string, string> = {
+  DIPLOMA_A: 'Zwemdiploma A',
+  DIPLOMA_B: 'Zwemdiploma B',
+  DIPLOMA_C: 'Zwemdiploma C',
+};
+
+export function diplomaTrackLabelNl(diplomaTrack: string): string {
+  return DIPLOMA_TRACK_LABELS_NL[diplomaTrack] ?? 'Zwemles';
+}
+
 export function venueTypeLabelNl(venueType: string): string {
   return VENUE_TYPE_LABELS_NL[venueType] ?? 'Zwembad';
 }
