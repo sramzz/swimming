@@ -128,7 +128,7 @@ export function resolveVenueScheduleAndAlerts(
       activePeriodId: primaryPeriod?.id ?? null,
       upcomingSpecialPeriod,
       bannerSeverity: 'WARNING',
-      bannerNl: `Let op: Vandaag is het ${input.publicHolidayNameNl}. Aangepaste openingstijden zijn nog niet bevestigd — controleer de website van het zwembad voor vertrek.`,
+      bannerNl: `Let op: vandaag is het ${input.publicHolidayNameNl}. Aangepaste tijden mogelijk — check de website van het zwembad.`,
       wetsuitBannerNl,
     };
   }
@@ -155,7 +155,7 @@ export function resolveVenueScheduleAndAlerts(
       activePeriodId: primaryPeriod?.id ?? null,
       upcomingSpecialPeriod,
       bannerSeverity: 'WARNING',
-      bannerNl: `Let op: Het is momenteel ${input.activeVacationNameNl} (${regionLabel}). Het vakantierooster is nog niet bevestigd — controleer voor vertrek of reguliere zwemlessen/banen doorgaan.`,
+      bannerNl: `Let op: het is ${input.activeVacationNameNl} (${regionLabel}). Aangepaste tijden mogelijk — check de website van het zwembad.`,
       wetsuitBannerNl,
     };
   }

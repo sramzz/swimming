@@ -28,8 +28,17 @@ describe('Dutch Calendar, School Vacation & KNMI Schedule Resolver FSM', () => {
     const res = resolveVenueScheduleAndAlerts(baseInput);
     expect(res.displayState).toBe('VACATION_UNCONFIRMED_FALLBACK');
     expect(res.activePeriodId).toBe('reg-1');
-    expect(res.bannerNl).toContain('Herfstvakantie (Regio Noord)');
-    expect(res.bannerNl).toContain('nog niet bevestigd');
+    expect(res.bannerNl).toBe(
+      'Let op: het is Herfstvakantie (Regio Noord). Aangepaste tijden mogelijk — check de website van het zwembad.'
+    );
+  });
+
+  it('returns UNCONFIRMED_FALLBACK warning banner on a public holiday without a verified holiday period', () => {
+    const res = resolveVenueScheduleAndAlerts({ ...baseInput, publicHolidayNameNl: 'Koningsdag' });
+    expect(res.displayState).toBe('HOLIDAY_UNCONFIRMED_FALLBACK');
+    expect(res.bannerNl).toBe(
+      'Let op: vandaag is het Koningsdag. Aangepaste tijden mogelijk — check de website van het zwembad.'
+    );
   });
 
   it('switches to verified vacation roster when VERIFIED_PUBLISHED vacation period exists', () => {
