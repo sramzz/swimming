@@ -335,6 +335,7 @@ describe('Static Page & Sitemap Data Generation', () => {
         badTextTokens: [],
         brokenInternalLinks: [],
         oversizedHtml: [],
+        unsourcedClaims: [],
       };
       expect(hasAuditFailures(cleanReport)).toBe(false);
 

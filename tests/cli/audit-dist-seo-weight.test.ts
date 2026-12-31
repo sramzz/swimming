@@ -85,10 +85,41 @@ describe('audit-dist-seo HTML weight budget', () => {
       badTextTokens: [],
       brokenInternalLinks: [],
       oversizedHtml: [],
+      unsourcedClaims: [],
     };
     expect(hasAuditFailures(cleanReport)).toBe(false);
     expect(
+      hasAuditFailures({ ...cleanReport, unsourcedClaims: [{ url: '/x', claim: 'Vandaag' }] })
+    ).toBe(true);
+    expect(
       hasAuditFailures({ ...cleanReport, oversizedHtml: [{ url: '/', bytes: 14_750_377 }] })
     ).toBe(true);
+  });
+});
+
+describe('audit-dist-seo unsourced claims (check 16)', () => {
+  it('reports claims in every HTML file, including 404, and ignores speculation rules', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'seo-audit-claims-'));
+    expect(fs.existsSync(tmpDir)).toBe(true);
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, 'index.html'),
+        pageHtml('/').replace(
+          '</body>',
+          '<p>Vandaag open</p><script type="speculationrules">{"tag":"sensordata"}</script></body>'
+        ),
+        'utf-8'
+      );
+      fs.writeFileSync(path.join(tmpDir, '404.html'), '<p>Officieel Erkend</p>', 'utf-8');
+
+      const report = await auditDistDirectory(tmpDir);
+
+      expect(report.unsourcedClaims).toEqual([
+        { url: '/', claim: 'Vandaag' },
+        { url: '/404', claim: 'Officieel Erkend' },
+      ]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,7 +1,7 @@
 # Spec 004 — Honest venue data: label guesses, compute "now" in the browser
 
 * **Date:** 2026-12-11
-* **Status:** Approved 2026-12-31
+* **Status:** Implemented 2026-12-31
 * **Parent specs:** [`001`](./001-system-and-functional-specification.md) (system), [`002`](./002-banenzwemmen-nu-open.md) (trust rules for schedules)
 * **Part of:** SEO recovery step 4. This is piece 1 of 3:
   1. **This spec:** pages show only what we can back up; everything else is visibly labelled.
@@ -162,7 +162,7 @@ The goals apply to every page. Known places outside the venue page (found by the
 Both are folded into §2; kept here for the record.
 
 1. **Outdoor seasonal pools outside their season** → neutral note, no badge. 227 pools are `OUTDOOR_SEASONAL_POOL`. They carry the same year-round template slots as indoor pools and no stored season (`seasonTextNl` exists only for Zwemwater.nl open water). As written, §6.2 would show "Waarschijnlijk open tot 09:30" on a December morning.
-2. **Waitlist lead form** → removed; the stored row stays until the owner decides. Background (booking widget, tab "Zwemles Aanvraag"): it stores parents' e-mail addresses in D1 `lead_requests`, marks them `COMPARISON_SENT`, and confirms "Vergelijking gereed! Wachtlijst-alert geactiveerd", but nothing sends a comparison or alert. The "top 3 kortste wachttijd" it shows is ranked by invented waiting times. Remote D1 holds **1** such lead (checked 2026-12-11). Remove the form and `/api/leads` (and what to do with the stored address), or keep it with honest wording and a real follow-up process (not covered by pieces 1–3)?
+2. **Waitlist lead form** → removed; the stored row stays until the owner decides. *(Note: the form and `POST /api/leads` were removed on 2026-12-31; the background below describes the earlier behaviour.)* Background (booking widget, tab "Zwemles Aanvraag"): it stores parents' e-mail addresses in D1 `lead_requests`, marks them `COMPARISON_SENT`, and confirms "Vergelijking gereed! Wachtlijst-alert geactiveerd", but nothing sends a comparison or alert. The "top 3 kortste wachttijd" it shows is ranked by invented waiting times. Remote D1 holds **1** such lead (checked 2026-12-11). Remove the form and `/api/leads` (and what to do with the stored address), or keep it with honest wording and a real follow-up process (not covered by pieces 1–3)?
 
 ## 9. Left to the builder
 

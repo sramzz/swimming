@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findUnsourcedClaims } from '../domain/unsourced-claims';
 
 export interface DistSeoAuditReport {
   totalHtmlFiles: number;
@@ -22,6 +23,7 @@ export interface DistSeoAuditReport {
   badTextTokens: Array<{ url: string; field: string; token: string }>;
   brokenInternalLinks: Array<{ sourceUrl: string; href: string }>;
   oversizedHtml: Array<{ url: string; bytes: number }>;
+  unsourcedClaims: Array<{ url: string; claim: string }>;
 }
 
 /**
@@ -230,7 +232,8 @@ export function hasAuditFailures(report: DistSeoAuditReport): boolean {
     report.brokenOgImageAsset.length > 0 ||
     report.badTextTokens.length > 0 ||
     report.brokenInternalLinks.length > 0 ||
-    report.oversizedHtml.length > 0
+    report.oversizedHtml.length > 0 ||
+    report.unsourcedClaims.length > 0
   );
 }
 
@@ -271,6 +274,7 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
     badTextTokens: [],
     brokenInternalLinks: [],
     oversizedHtml: [],
+    unsourcedClaims: [],
   };
 
   const allStaticFiles = new Set<string>();
@@ -475,6 +479,16 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
       }
     }
 
+    // Unsourced claims (all HTML files). Speculation rules are browser config, not page content;
+    // every other script stays in scope because JSON-LD and island payloads can reach visitors.
+    const claimScope = html.replace(
+      /<script\b[^>]*type=["']speculationrules["'][^>]*>[\s\S]*?<\/script>/gi,
+      ' '
+    );
+    for (const claim of findUnsourcedClaims(claimScope)) {
+      report.unsourcedClaims.push({ url: file.route, claim });
+    }
+
     // Internal links check (all HTML files including 404.html)
     let aMatch: RegExpExecArray | null;
     aTagRegex.lastIndex = 0;
@@ -527,6 +541,8 @@ export async function auditDistDirectory(distDir?: string): Promise<DistSeoAudit
     (a, b) => a.sourceUrl.localeCompare(b.sourceUrl) || a.href.localeCompare(b.href)
   );
   report.oversizedHtml.sort((a, b) => b.bytes - a.bytes);
+  // Stable sort: claims of one page keep the order of the phrase list
+  report.unsourcedClaims.sort((a, b) => a.url.localeCompare(b.url));
 
   return report;
 }
@@ -564,6 +580,7 @@ if (isCliEntry) {
       console.log(`Bad Text Tokens:                ${nf.format(report.badTextTokens.length)}`);
       console.log(`Broken Internal Links:          ${nf.format(report.brokenInternalLinks.length)}`);
       console.log(`Oversized HTML (> 1 MiB):       ${nf.format(report.oversizedHtml.length)}`);
+      console.log(`Unsourced Claims:               ${nf.format(report.unsourcedClaims.length)}`);
       console.log('='.repeat(65));
 
       const failures = hasAuditFailures(report);
@@ -648,6 +665,12 @@ if (isCliEntry) {
           console.error(`  - Oversized HTML > ${nf.format(MAX_HTML_BYTES)} bytes (${report.oversizedHtml.length}):`);
           report.oversizedHtml.slice(0, 5).forEach((o) =>
             console.error(`      ${o.url}: ${nf.format(o.bytes)} bytes`)
+          );
+        }
+        if (report.unsourcedClaims.length > 0) {
+          console.error(`  - Unsourced Claims (${report.unsourcedClaims.length}):`);
+          report.unsourcedClaims.slice(0, 5).forEach((c) =>
+            console.error(`      ${c.url}: contains "${c.claim}"`)
           );
         }
         process.exit(1);

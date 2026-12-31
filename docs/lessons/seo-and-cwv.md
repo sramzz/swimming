@@ -34,7 +34,7 @@ At national scale (`4,800+` pages), three subtle geographic/naming collisions pr
 ### What Happened
 Cloudflare D1's Free Tier enforces a hard cap of **`100,000` row writes per UTC day** (counting both table rows written and secondary index entry updates). Running full-table `INSERT OR REPLACE` via `src/cli/sync-remote-d1.ts` across all `~21,426` SQLite rows (`venues`, `basins`, `schedule_slots`, `tariffs`, `woonplaatsen`, `postcode_pc4`, etc.) triggered index re-writes on every table and consumed **`106.92k` row writes**, hitting the daily Free Tier write ceiling on a single sync!
 
-Meanwhile, Astro 5 SSG builds (`pnpm build`) read **100% from local SQLite** (`data/allezwembaden.sqlite` via `getBuildDatabase()`) — incurring **`0` remote D1 writes**. Remote Cloudflare D1 is used solely by the edge Worker API endpoints (`/api/health.json`, `/api/leads`, `/api/clicks`).
+Meanwhile, Astro 5 SSG builds (`pnpm build`) read **100% from local SQLite** (`data/allezwembaden.sqlite` via `getBuildDatabase()`) — incurring **`0` remote D1 writes**. Remote Cloudflare D1 is used solely by the edge Worker API endpoints (`/api/health.json`, `/api/clicks`; `/api/leads` was removed on 2026-12-31, see Lesson 8).
 
 ### Prevention Rule (Mandatory)
 1. **Use `--delta-venues` for Routine Venue/Deduplication Syncs:** Run `pnpm tsx src/cli/sync-remote-d1.ts --delta-venues` (or inspect `.wrangler/d1-delta-sync.sql` first with `--delta-venues --generate-only`). It queries remote D1 read-only (`0` writes), diffs against `data/allezwembaden.sqlite`, and emits only surgical `DELETE` (children $\rightarrow$ `venues`), `UPDATE venues`, and missing `INSERT OR REPLACE` statements — consuming `<1,000` row writes (`<1%` of the daily quota; `0` writes when already in sync).
@@ -42,14 +42,14 @@ Meanwhile, Astro 5 SSG builds (`pnpm build`) read **100% from local SQLite** (`d
 
 ---
 
-## Lesson 4: Never Ship `dist/` Without Running the 15-Invariant Post-Build Audit (`pnpm audit:seo`)
+## Lesson 4: Never Ship `dist/` Without Running the 16-Invariant Post-Build Audit (`pnpm audit:seo`)
 
 ### What Happened
 Unit tests on pure helpers and single-route template checks did not catch systemic static-build regressions across `4,862` generated HTML files (such as `/aanbieder` lacking JSON-LD, subtle HTML entity apostrophes in `'s-Gravendeel` breaking naive regex extractors, or unlinked intent pills).
 
 ### Prevention Rule (Mandatory)
 - Always run **`pnpm build && pnpm audit:seo`** ([`src/cli/audit-dist-seo.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/cli/audit-dist-seo.ts)) before `pnpm cf:deploy`.
-- The audit enforces zero missing/duplicate titles & descriptions, zero missing `<h1>` / JSON-LD / `og:image`, exact canonical & `sitemap.xml` parity, zero `undefined`/`NaN`/`[object Object]` tokens, zero broken internal links, and no indexable HTML document above `MAX_HTML_BYTES` (1 MiB) across all `4,862` HTML files.
+- The audit enforces zero missing/duplicate titles & descriptions, zero missing `<h1>` / JSON-LD / `og:image`, exact canonical & `sitemap.xml` parity, zero `undefined`/`NaN`/`[object Object]` tokens, zero broken internal links, and no indexable HTML document above `MAX_HTML_BYTES` (1 MiB), and no unsourced claim (Lesson 8) across all `4,862` HTML files.
 
 ---
 
@@ -85,3 +85,16 @@ The Nov 2026 deduplication fixed municipalities and disambiguated Zwemwater.nl s
 ### Prevention Rule (Mandatory)
 - Moved and renamed venues are redirected by a general rule, not by hand. The build publishes `/data/venue-paths.json` (every built venue page plus its Zwemwater.nl spot number). For a `/zwembad/{gemeente}/{slug}` path that is not current, [`src/worker.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/worker.ts) sends a single-hop 301 to the venue with the same spot number, or else to the only venue with the same slug ([`src/domain/moved-venue-redirects.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/domain/moved-venue-redirects.ts)). It never guesses between two venues that share a slug. Adding the manual map one Search Console report at a time missed 7 more URLs within a week (Dec 2026).
 - [`src/data/legacy-url-redirects.json`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/data/legacy-url-redirects.json) (61 mappings) is checked first and is only needed for what the rule cannot infer: a slug renamed without a spot number, or a path that now belongs on a municipality hub. [`tests/domain/legacy-redirects.test.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/tests/domain/legacy-redirects.test.ts) forbids chains and requires every target to exist in `dist/`; [`tests/domain/moved-venue-redirects.test.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/tests/domain/moved-venue-redirects.test.ts) checks the rule against the build DB and never lets it contradict the manual map.
+
+---
+
+## Lesson 8: Unsourced Claims and Frozen Clocks
+
+### What Happened
+Venue pages were built with a hard-coded "today" (Wednesday 2026-10-21, 08:15) and a hard-coded autumn-holiday roster marked verified, so in December they still said "Herfstvakantierooster 2026 is actief" and "Vandaag gesloten". Around that sat invented or default data presented as fact: "Officiële tarieven" from type defaults, "sensordata" nobody measured, badges such as "Populairste Keuze" and "Officieel Erkend Platform", and a swim-lesson waitlist form that stored parents' e-mail addresses and confirmed an alert that nothing ever sent.
+
+### Prevention Rule (Mandatory)
+- `pnpm audit:seo` check 16 fails the build when any HTML file contains a phrase from `UNSOURCED_CLAIM_PHRASES` ([`src/domain/unsourced-claims.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/src/domain/unsourced-claims.ts)). Add a phrase there whenever a new unsourced claim is found; [`tests/pages/no-unsourced-claims.test.ts`](file:///Users/sramzzs4d/Projects-sramzz/swimming/tests/pages/no-unsourced-claims.test.ts) checks the same list against `dist/`.
+- The phrase list only catches known wording. Estimates (times, prices, temperatures, waiting times) are labelled where they are shown; status claims (official, certified, live) are removed, because a label cannot make them true.
+- Static HTML holds only statements that stay true. Time-relative text ("vandaag", "nu", holiday notices) is computed in the visitor's browser in Europe/Amsterdam; never pass a fixed date or time into a page build.
+- A form that promises a follow-up needs a real follow-up process before it ships.
