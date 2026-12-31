@@ -97,6 +97,16 @@ describe('homepage venue payload (toHomepageVenue)', () => {
     expect(delivered.map(parseVenuePhotos)).toEqual(venues.map(parseVenuePhotos));
   });
 
+  it('marks free access only on explicit Zwemwater.nl evidence, without shipping the fee text', () => {
+    const openWater = { ...venues[0], venue_type: 'OPEN_WATER_NATURAL' as const };
+    const free = toHomepageVenue({ ...openWater, zwemwater_metadata_json: '{"entranceFeeCode":"Openbaar onbetaald"}' });
+    const restricted = toHomepageVenue({ ...openWater, zwemwater_metadata_json: '{"entranceFeeCode":"Alleen voor camping"}' });
+
+    expect(free.is_explicitly_free).toBe(true);
+    expect(restricted).not.toHaveProperty('is_explicitly_free');
+    expect(JSON.stringify(free)).not.toContain('Openbaar onbetaald');
+  });
+
   it('serves the lazily loaded dataset from a stable static path', () => {
     expect(HOMEPAGE_VENUES_DATA_PATH).toBe('/data/homepage-venues.json');
   });

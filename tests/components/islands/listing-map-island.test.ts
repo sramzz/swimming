@@ -93,7 +93,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
     expect(north).toBeLessThanOrEqual(53.9);
   });
 
-  it('formats marker labels accurately for paid pools, free open water, and paid open water', () => {
+  it('formats marker labels accurately for paid pools, free open water, and open water without a price', () => {
     expect(formatMapMarkerLabel(makeVenue({ min_single_price_cents: 820 }))).toBe('€ 8,20');
     expect(
       formatMapMarkerLabel(
@@ -101,6 +101,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
           venue_type: 'OPEN_WATER_NATURAL',
           min_single_price_cents: 0,
           default_temp_celsius: null,
+          is_explicitly_free: true,
         })
       )
     ).toBe('Gratis');
@@ -112,7 +113,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
           default_temp_celsius: null,
         })
       )
-    ).toBe('Betaald');
+    ).toBe('Zwemcentrum De');
   });
 
   it('never applies CSS scale/transform transitions on the MapLibre outer marker wrapper', () => {
@@ -167,6 +168,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
       venue_type: 'OPEN_WATER_NATURAL',
       min_single_price_cents: 0,
       default_temp_celsius: null,
+      is_explicitly_free: true,
     });
 
     expect(formatMapMarkerLabel(ijsselslag, { index: 1 })).toBe('1 · € 7,50');
@@ -181,6 +183,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
       venue_type: 'OPEN_WATER_NATURAL',
       min_single_price_cents: 0,
       default_temp_celsius: 18,
+      is_explicitly_free: true,
     });
     const lessonsOnly = makeVenue({
       name: 'Zwemschool Test',
@@ -190,6 +193,14 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
 
     expect(formatMapMarkerLabel(freeOpenWater)).toBe('Gratis');
     expect(formatMapMarkerLabel(lessonsOnly)).toBe('Zwemschool Tes');
+  });
+
+  it('claims neither free nor paid access on a pin without evidence', () => {
+    const unknownFee = makeVenue({ name: 'Plas', venue_type: 'OPEN_WATER_NATURAL', min_single_price_cents: 0 });
+    const noPrice = makeVenue({ name: 'Meer', venue_type: 'OPEN_WATER_NATURAL', min_single_price_cents: null });
+
+    expect(formatMapMarkerLabel(unknownFee)).toBe('Plas');
+    expect(formatMapMarkerLabel(noPrice)).toBe('Meer');
   });
 
   it('wires bidirectional list-map synchronization and area search in islands and homepage', () => {

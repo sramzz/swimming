@@ -37,4 +37,11 @@ describe('findUnsourcedClaims', () => {
   it('lists every phrase only once', () => {
     expect(new Set(UNSOURCED_CLAIM_PHRASES).size).toBe(UNSOURCED_CLAIM_PHRASES.length);
   });
+
+  it('flags safety-standard and wellbeing claims', () => {
+    expect(findUnsourcedClaims('<p>mentale veerkracht en officiële veiligheidsnormen</p>')).toEqual([
+      'veiligheidsnormen',
+      'mentale veerkracht',
+    ]);
+  });
 });

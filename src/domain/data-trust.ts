@@ -175,3 +175,28 @@ export function waterQualityNoticeNl(
     textNl: `Zwemwater.nl meldde op ${formatDutchDate(harvestedAt)}: ${label}. Zwemwater.nl controleert het water alleen in het zwemseizoen (1 mei – 30 september).`,
   };
 }
+
+/** Free access per the venue's Zwemwater.nl fee text; fail-closed on missing or unreadable data. */
+export function isZwemwaterFreeAccess(metadataJson: string | null | undefined): boolean {
+  if (!metadataJson) return false;
+  try {
+    const metadata = JSON.parse(metadataJson) as { entranceFeeCode?: string | null } | null;
+    return isExplicitlyFreeAccess(metadata?.entranceFeeCode ?? null);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What a card or pin may say about access and price. "FREE" needs evidence; open water without it
+ * says nothing, neither free nor paid.
+ */
+export function accessPriceKind(
+  venueType: string,
+  priceCents: number | null | undefined,
+  isExplicitlyFree: boolean
+): 'FREE' | 'PRICE' | 'UNKNOWN' | 'HIDDEN' {
+  if (priceCents === 0 && isExplicitlyFree) return 'FREE';
+  if (venueType === 'OPEN_WATER_NATURAL') return 'HIDDEN';
+  return priceCents ? 'PRICE' : 'UNKNOWN';
+}

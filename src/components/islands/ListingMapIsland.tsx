@@ -3,7 +3,7 @@ import type { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
 import { galleryLabelNl, mapCardChipNl, parseVenuePhotos } from '../../domain/venue-photos';
-import { venueTypeLabelNl } from '../../domain/data-trust';
+import { accessPriceKind, venueTypeLabelNl } from '../../domain/data-trust';
 import { rankVenuesMultiCityRecommended } from '../../domain/multi-city-ranking';
 import {
   filterValidMapVenues,
@@ -354,6 +354,13 @@ export default function ListingMapIsland({
   }
 
   const selectedPhotos = selectedVenue ? parseVenuePhotos(selectedVenue) : [];
+  const selectedPriceKind = selectedVenue
+    ? accessPriceKind(
+        selectedVenue.venue_type,
+        selectedVenue.min_single_price_cents,
+        selectedVenue.is_explicitly_free === true
+      )
+    : 'HIDDEN';
   const activeMapPhoto = selectedPhotos[selectedPhotoIndex] ?? selectedPhotos[0] ?? null;
 
   function stepMapPhoto(delta: number, e: Event) {
@@ -631,13 +638,13 @@ export default function ListingMapIsland({
 
               <div class="mt-2.5 pt-2 border-t border-border-hairline flex items-center justify-between gap-1.5 text-xs">
                 <span class="font-extrabold text-text-charcoal">
-                  {selectedVenue.min_single_price_cents === 0
+                  {selectedPriceKind === 'FREE'
                     ? 'Gratis toegang'
-                    : selectedVenue.min_single_price_cents
-                      ? `ca. ${formatEuroCentsNl(selectedVenue.min_single_price_cents)} / entree`
-                      : selectedVenue.venue_type === 'OPEN_WATER_NATURAL'
-                        ? 'Betaald terrein'
-                        : 'Bekijk tarieven'}
+                    : selectedPriceKind === 'PRICE'
+                      ? `ca. ${formatEuroCentsNl(selectedVenue.min_single_price_cents ?? 0)} / entree`
+                      : selectedPriceKind === 'UNKNOWN'
+                        ? 'Bekijk tarieven'
+                        : ''}
                 </span>
                 <div class="flex items-center gap-1">
                   <span
@@ -667,7 +674,7 @@ export default function ListingMapIsland({
             {/* Active Pill Pointer Below Card */}
             <div class="mt-2.5 flex justify-center">
               <span class="inline-flex items-center gap-1 bg-text-charcoal text-surface-pure font-extrabold text-xs px-3 py-1 rounded-full shadow-md">
-                {selectedVenue.min_single_price_cents ? 'ca. ' : ''}
+                {selectedPriceKind === 'PRICE' ? 'ca. ' : ''}
                 {formatMapMarkerLabel(selectedVenue)}
               </span>
             </div>

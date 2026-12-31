@@ -1,3 +1,4 @@
+import { accessPriceKind } from './data-trust';
 import type { VenueRow } from '../db/queries';
 import { formatEuroCentsNl } from './seo-aggregator';
 
@@ -70,15 +71,10 @@ export function filterVenuesInBoundingBox(
 }
 
 function formatBaseMarkerLabel(venue: VenueRow): string {
-  if (venue.min_single_price_cents === 0) {
-    return 'Gratis';
-  }
-  if (typeof venue.min_single_price_cents === 'number' && venue.min_single_price_cents > 0) {
-    return formatEuroCentsNl(venue.min_single_price_cents);
-  }
-  if (venue.venue_type === 'OPEN_WATER_NATURAL') {
-    return 'Betaald';
-  }
+  const price = venue.min_single_price_cents;
+  const kind = accessPriceKind(venue.venue_type, price, venue.is_explicitly_free === true);
+  if (kind === 'FREE') return 'Gratis';
+  if (kind === 'PRICE') return formatEuroCentsNl(price as number);
   return venue.name.slice(0, 14);
 }
 

@@ -1,5 +1,5 @@
 import type { VenueRow } from '../db/queries';
-import { isShowableVenueLabel } from './data-trust';
+import { isShowableVenueLabel, isZwemwaterFreeAccess } from './data-trust';
 import { parseVenuePhotos } from './venue-photos';
 import { filterValidMapVenues } from './map-bounds';
 import { rankVenuesMultiCityRecommended } from './multi-city-ranking';
@@ -80,6 +80,8 @@ export function toHomepageVenue(v: VenueRow): VenueRow {
     rating_score: v.rating_score,
     rating_count: v.rating_count,
     min_single_price_cents: v.min_single_price_cents,
+    // Only when true, to keep the payload small.
+    ...(isZwemwaterFreeAccess(v.zwemwater_metadata_json) ? { is_explicitly_free: true } : {}),
     featured_badge_nl: isShowableVenueLabel(v.featured_badge_nl, v.venue_type)
       ? v.featured_badge_nl
       : null,

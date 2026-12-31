@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
 import { galleryLabelNl, parseVenuePhotos } from '../../domain/venue-photos';
-import { isShowableVenueLabel, openWaterChipNl } from '../../domain/data-trust';
+import { accessPriceKind, isShowableVenueLabel, openWaterChipNl } from '../../domain/data-trust';
 import {
   FEATURED_DUTCH_CITIES,
   matchesVenueSearchQuery,
@@ -476,6 +476,11 @@ export default function SearchAndFilterIsland({
     }
 
     const isOpenWater = venue.venue_type === 'OPEN_WATER_NATURAL';
+    const priceKind = accessPriceKind(
+      venue.venue_type,
+      venue.min_single_price_cents,
+      venue.is_explicitly_free === true
+    );
     const temp = venue.default_temp_celsius;
     const isMapSelected = mapSelectedVenueId === venue.id;
     const isMapHovered = mapHoveredVenueId === venue.id;
@@ -691,25 +696,18 @@ export default function SearchAndFilterIsland({
                 </span>
                 <span class="text-xs text-text-muted">/ maand (indicatie)</span>
               </>
-            ) : venue.min_single_price_cents === 0 ? (
-              <>
-                <span class="text-sm font-extrabold text-text-charcoal">Gratis toegang</span>
-              </>
-            ) : venue.min_single_price_cents ? (
+            ) : priceKind === 'FREE' ? (
+              <span class="text-sm font-extrabold text-text-charcoal">Gratis toegang</span>
+            ) : priceKind === 'PRICE' ? (
               <>
                 <span class="text-sm font-extrabold text-text-charcoal">
-                  ca. {formatEuroCentsNl(venue.min_single_price_cents)}
+                  ca. {formatEuroCentsNl(venue.min_single_price_cents ?? 0)}
                 </span>
                 <span class="text-xs text-text-muted">per entree</span>
               </>
-            ) : isOpenWater ? (
-              <>
-                <span class="text-sm font-extrabold text-text-charcoal">Betaald terrein</span>
-                <span class="text-xs text-text-muted">• Recreatiepark / strand</span>
-              </>
-            ) : (
+            ) : priceKind === 'UNKNOWN' ? (
               <span class="text-sm font-bold text-text-charcoal">Prijs op aanvraag</span>
-            )}
+            ) : null}
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button
@@ -1085,14 +1083,14 @@ export default function SearchAndFilterIsland({
             <div class="inline-flex items-center gap-2 bg-surface-pure border border-border-hairline rounded-full px-3 py-1 mb-3 shadow-2xs">
               <span class="text-accent-seasonal text-sm">☀️</span>
               <span class="text-[11px] font-bold text-text-charcoal">
-                Rijkswaterstaat Zwemveiligheid Herfst &amp; Winter
+                Zwemmen in herfst en winter
               </span>
             </div>
             <h3 class="text-xl font-extrabold text-text-charcoal mb-2">
               Buitenzwemmen stopt niet in de herfst
             </h3>
             <p class="text-sm text-text-muted mb-4 leading-relaxed">
-              Zwemmen bij watertemperaturen onder 15°C stimuleert de bloedsomloop en mentale veerkracht. Zorg voor geteste thermische bescherming en zwem volgens de officiële veiligheidsnormen.
+              Buiten het zwemseizoen (1 mei – 30 september) wordt de waterkwaliteit niet gecontroleerd. Koud water is zwaar voor je lichaam: zwem niet alleen en blijf dicht bij de kant.
             </p>
             <div class="flex flex-wrap items-center gap-3">
               <button

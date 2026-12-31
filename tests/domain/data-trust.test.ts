@@ -14,6 +14,8 @@ import {
   waterQualityNoticeNl,
   diplomaTrackLabelNl,
   openWaterChipNl,
+  isZwemwaterFreeAccess,
+  accessPriceKind,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -285,5 +287,34 @@ describe('openWaterChipNl', () => {
 
   it.each(['Natuurwater', null, undefined])('names no source without Zwemwater.nl data (%s)', (badge) => {
     expect(openWaterChipNl(badge)).toBe('Natuurwater');
+  });
+});
+
+describe('isZwemwaterFreeAccess', () => {
+  it('is true only when the Zwemwater.nl fee text says free without restriction', () => {
+    expect(isZwemwaterFreeAccess('{"entranceFeeCode":"Openbaar onbetaald"}')).toBe(true);
+    expect(isZwemwaterFreeAccess('{"entranceFeeCode":"SEMI_OPENBAAR ONBETAALD"}')).toBe(false);
+  });
+
+  it.each(['{}', 'not json', 'null', '', null, undefined])('fails closed without fee text (%s)', (json) => {
+    expect(isZwemwaterFreeAccess(json)).toBe(false);
+  });
+});
+
+describe('accessPriceKind', () => {
+  it('claims free access only with evidence', () => {
+    expect(accessPriceKind('OPEN_WATER_NATURAL', 0, true)).toBe('FREE');
+    expect(accessPriceKind('OPEN_WATER_NATURAL', 0, false)).toBe('HIDDEN');
+    expect(accessPriceKind('INDOOR_ONLY', 0, false)).toBe('UNKNOWN');
+  });
+
+  it('shows nothing for open water without free access', () => {
+    expect(accessPriceKind('OPEN_WATER_NATURAL', null, false)).toBe('HIDDEN');
+    expect(accessPriceKind('OPEN_WATER_NATURAL', 500, false)).toBe('HIDDEN');
+  });
+
+  it('keeps pool prices', () => {
+    expect(accessPriceKind('INDOOR_ONLY', 750, false)).toBe('PRICE');
+    expect(accessPriceKind('INDOOR_ONLY', null, false)).toBe('UNKNOWN');
   });
 });

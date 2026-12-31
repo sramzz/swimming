@@ -46,6 +46,8 @@ export interface VenueRow {
   default_basin_name_nl?: string | null;
   min_waitlist_weeks?: number | null;
   min_zwemles_monthly_cents?: number | null;
+  /** Set on browser payloads instead of the fee text it is derived from. */
+  is_explicitly_free?: boolean;
 }
 
 export interface BasinRow {
