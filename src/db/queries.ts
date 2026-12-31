@@ -306,38 +306,6 @@ export function findVenuesNearPostcodePc4(
     .sort((a, b) => a.distance_km - b.distance_km);
 }
 
-export function findShortestWaitlistOfferingsNearPc4(
-  db: SqliteDatabase,
-  pc4: string,
-  diplomaTrack: string,
-  radiusKm: number,
-  limit = 3
-): SwimOfferingRow[] {
-  const nearbyVenues = findVenuesNearPostcodePc4(db, pc4, radiusKm);
-  if (nearbyVenues.length === 0) return [];
-
-  const distanceByVenueId = new Map(nearbyVenues.map((v) => [v.id, v.distance_km]));
-  const placeholders = nearbyVenues.map(() => '?').join(',');
-
-  const rows = db
-    .prepare(
-      `SELECT o.*, v.name AS venue_name, v.slug AS venue_slug, v.municipality_slug,
-              v.primary_water_treatment, sp.name AS provider_name
-       FROM venue_swim_offerings o
-       JOIN venues v ON o.venue_id = v.id
-       JOIN swim_providers sp ON o.provider_id = sp.id
-       WHERE o.diploma_track = ?
-         AND o.venue_id IN (${placeholders})
-       ORDER BY o.current_waitlist_weeks_min ASC, o.monthly_price_cents ASC`
-    )
-    .all(diplomaTrack, ...nearbyVenues.map((v) => v.id)) as SwimOfferingRow[];
-
-  return rows.slice(0, limit).map((r) => ({
-    ...r,
-    distance_km: distanceByVenueId.get(r.venue_id) ?? 0,
-  }));
-}
-
 export interface MunicipalityRow {
   slug: string;
   cbs_code: string;

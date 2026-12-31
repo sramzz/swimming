@@ -15,7 +15,10 @@ describe('Phase 2 (Tasks 7.4–7.6): Full Navigation, Header Controls, B2B Porta
 
     const aanbiederHtml = fs.readFileSync(aanbiederPath, 'utf-8');
     expect(aanbiederHtml).toContain('canonicalPath="/aanbieder"');
-    expect(aanbiederHtml).toContain('/api/leads');
+    expect(aanbiederHtml).toContain("const PARTNER_CONTACT_EMAIL = 'sramzzhelper@gmail.com';");
+    expect(aanbiederHtml).toContain('mailto:${PARTNER_CONTACT_EMAIL}');
+    expect(aanbiederHtml).not.toContain('/api/leads');
+    expect(aanbiederHtml).not.toContain('partner-signup-form');
 
     const stedenHtml = fs.readFileSync(stedenIndexPath, 'utf-8');
     expect(stedenHtml).toContain('canonicalPath="/steden"');

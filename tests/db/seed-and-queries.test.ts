@@ -5,7 +5,6 @@ import {
   getVenueByCityAndSlug,
   listVenuesByCity,
   findVenuesNearPostcodePc4,
-  findShortestWaitlistOfferingsNearPc4,
   getMunicipalityBySlug,
   getWoonplaatsBySlug,
   listWoonplaatsenByMunicipality,
@@ -34,12 +33,6 @@ describe('Idempotent Seeder & Core Read Queries', () => {
     const near1079 = findVenuesNearPostcodePc4(db, '1079', 10);
     expect(near1079.length).toBeGreaterThanOrEqual(3);
     expect(near1079[0].slug).toBe('de-mirandabad');
-
-    const top3Waitlist = findShortestWaitlistOfferingsNearPc4(db, '1079', 'DIPLOMA_A', 15, 3);
-    expect(top3Waitlist.length).toBeGreaterThanOrEqual(2);
-    expect(top3Waitlist[0].current_waitlist_weeks_min).toBeLessThanOrEqual(
-      top3Waitlist[1].current_waitlist_weeks_min
-    );
 
     db.close();
   });

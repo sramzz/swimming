@@ -128,7 +128,6 @@ const dayNamesNl: Record<number, string> = {
 };
 
 const isOpenWater = venue.venue_type === 'OPEN_WATER_NATURAL';
-const primaryWaitlistOffering = venue.offerings[0] ?? null;
 
 interface ZwemwaterMeta {
   spotid: number;
@@ -958,7 +957,7 @@ const breadcrumbJsonLd = {
         </section>
       </div>
 
-      {/* RIGHT COLUMN: Sticky Booking & Waitlist Calculator Widget (Photo 4) */}
+      {/* RIGHT COLUMN: Sticky price calculator widget */}
       <aside class="lg:col-span-4 sticky top-28">
         <StickyBookingWidgetIsland
           client:visible
@@ -969,14 +968,12 @@ const breadcrumbJsonLd = {
           tenPassPriceCents={tenPassTariff?.price_cents ?? null}
           officialTicketsUrl={venue.official_tickets_url}
           officialWebsiteUrl={venue.official_website_url}
-          officialZwemlesUrl={primaryWaitlistOffering?.registration_url ?? venue.official_website_url ?? null}
           googleMapsRouteUrl={venue.google_maps_route_url}
-          defaultPc4={venue.postcode_pc4 ?? '1079'}
-          ratingScore={venue.rating_score}
-          ratingCount={venue.rating_count}
           primaryWaterTreatment={venue.primary_water_treatment}
           isOpenWater={isOpenWater}
           isPaidAccess={zwemwaterMeta?.isPaidAccess ?? false}
+          isFreeAccess={isFreeAccess}
+          hasZwemwaterData={zwemwaterMeta !== null}
           infoBoardUrl={zwemwaterMeta?.infoBoardUrl ?? null}
           waterProfileUrl={zwemwaterMeta?.waterProfileUrl ?? null}
           waterQualityClassNl={zwemwaterMeta?.waterQuality4YearClassNl ?? null}

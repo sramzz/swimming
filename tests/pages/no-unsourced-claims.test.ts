@@ -14,23 +14,24 @@ function groupOf(route: string): Group {
   return route === '/' ? 'homepage' : 'other';
 }
 
-/** Offending `route: claims` lines for one group; empty when the site has not been built yet. */
+const built = fs.existsSync(distRoot);
+
+/** Offending `route: claims` lines for one group. Fails when the built site has no page in the group. */
 function offenders(group: Group): string[] {
-  if (!fs.existsSync(distRoot)) return [];
-  return fs
+  const pages = fs
     .readdirSync(distRoot, { recursive: true, encoding: 'utf-8' })
     .filter((file) => file.endsWith('.html'))
-    .flatMap((file) => {
-      const route = `/${file.replace(/(^|\/)index\.html$/, '')}`;
-      if (groupOf(route) !== group) return [];
-      const claims = findUnsourcedClaims(fs.readFileSync(path.join(distRoot, file), 'utf-8'));
-      return claims.length > 0 ? [`${route}: ${claims.join(', ')}`] : [];
-    });
+    .map((file) => ({ file, route: `/${file.replace(/(^|\/)index\.html$/, '')}` }))
+    .filter(({ route }) => groupOf(route) === group);
+  expect(pages.length).toBeGreaterThan(0);
+
+  return pages.flatMap(({ file, route }) => {
+    const claims = findUnsourcedClaims(fs.readFileSync(path.join(distRoot, file), 'utf-8'));
+    return claims.length > 0 ? [`${route}: ${claims.join(', ')}`] : [];
+  });
 }
 
-// Skipped until Task 9 of spec 004 removes these claims.
-// oxlint-disable-next-line jest/no-disabled-tests -- temporary, see the comment above
-describe.skip('venue pages', () => {
+describe.skipIf(!built)('venue pages', () => {
   it('make no unsourced claims', () => {
     expect(offenders('venue')).toEqual([]);
   });
