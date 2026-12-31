@@ -66,7 +66,7 @@ describe('Static Page & Sitemap Data Generation', () => {
     );
     expect(detailAstro).toContain('StickyBookingWidgetIsland');
     expect(detailAstro).toContain('AlertBanner');
-    expect(detailAstro).toContain('resolveVenueScheduleAndAlerts');
+    expect(detailAstro).toContain('buildVenueNowPayload');
     expect(detailAstro).toContain('Banenzwemmen & Openingstijden');
     expect(detailAstro).toContain('transitChips');
   });

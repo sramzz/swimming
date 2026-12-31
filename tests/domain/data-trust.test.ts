@@ -11,6 +11,7 @@ import {
   sourceLabelFromUrl,
   venueTypeLabelNl,
   waitlistIndicationNl,
+  waterQualityNoticeNl,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -218,5 +219,42 @@ describe('isExplicitlyFreeAccess', () => {
     'sporters',
   ])('lets the restriction %j override free wording', (restriction) => {
     expect(isExplicitlyFreeAccess(`Gratis, ${restriction.toUpperCase()}x`)).toBe(false);
+  });
+});
+
+describe('waterQualityNoticeNl', () => {
+  const harvested = '2026-11-09T20:37:18.038Z';
+  const tail = 'Zwemwater.nl controleert het water alleen in het zwemseizoen (1 mei – 30 september).';
+
+  it('quotes the Zwemwater.nl status and the date it was first seen', () => {
+    expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, 'Nader onderzoek')).toEqual({
+      severity: 'WARNING',
+      textNl: `Zwemwater.nl meldde op 9 november 2026: Nader onderzoek. ${tail}`,
+    });
+  });
+
+  it('never names blauwalg from the enum alone', () => {
+    for (const status of ['In orde', '', null]) {
+      expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, status)?.textNl).toBe(
+        `Zwemwater.nl meldde op 9 november 2026: Waarschuwing. ${tail}`
+      );
+    }
+    expect(waterQualityNoticeNl('WARNING_ZWEMMERSJEUK', harvested, null)?.textNl).toContain(': Waarschuwing.');
+  });
+
+  it('is critical for a swimming ban or negative advice and capitalises the status', () => {
+    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, 'zwemverbod')).toEqual({
+      severity: 'CRITICAL',
+      textNl: `Zwemwater.nl meldde op 9 november 2026: Zwemverbod. ${tail}`,
+    });
+    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, null)?.textNl).toContain(': Zwemverbod.');
+    expect(waterQualityNoticeNl('NEGATIVE_SWIM_ADVICE', harvested, 'In orde')).toMatchObject({
+      severity: 'CRITICAL',
+      textNl: expect.stringContaining(': Negatief zwemadvies.'),
+    });
+  });
+
+  it('says nothing about clean water', () => {
+    expect(waterQualityNoticeNl('CLEAN_APPROVED', harvested, 'In orde')).toBeNull();
   });
 });

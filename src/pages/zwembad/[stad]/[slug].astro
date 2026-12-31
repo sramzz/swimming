@@ -12,6 +12,7 @@ import {
   getVenueByCityAndSlug,
   getMunicipalityBySlug,
   isDistinctSubWoonplaats,
+  listSchoolVacationsForRegion,
 } from '../../../db/queries';
 import {
   buildVenueJsonLd,
@@ -19,9 +20,13 @@ import {
   formatEuroCentsNl,
 } from '../../../domain/seo-aggregator';
 import { parseVenuePhotos } from '../../../domain/venue-photos';
-import { isExplicitlyFreeAccess } from '../../../domain/data-trust';
-import { resolveVenueScheduleAndAlerts } from '../../../machines/schedule-resolver';
-import { evaluateCurrentOpenStatus } from '../../../domain/open-status';
+import {
+  classifyScheduleTrust,
+  isExplicitlyFreeAccess,
+  sourceLabelFromUrl,
+  waterQualityNoticeNl,
+} from '../../../domain/data-trust';
+import { buildVenueNowPayload } from '../../../domain/venue-now';
 
 export async function getStaticPaths() {
   const db = getBuildDatabase();
@@ -47,6 +52,10 @@ const isCollidingMunicipalitySlug = Boolean(
     venue.woonplaats_slug !== venue.municipality_slug &&
     getMunicipalityBySlug(db, venue.woonplaats_slug)
 );
+const vacationRegion = municipality?.school_vacation_region ?? 'noord';
+const buildInstant = new Date().toISOString();
+const buildIsoDate = buildInstant.slice(0, 10);
+const vacations = listSchoolVacationsForRegion(db, vacationRegion, buildIsoDate);
 db.close();
 
 const municipalityName =
@@ -58,7 +67,6 @@ const hasDistinctWoonplaats =
     municipalityName,
     venue.municipality_slug
   ) && !isCollidingMunicipalitySlug;
-const vacationRegion = municipality?.school_vacation_region ?? 'noord';
 
 const photos = parseVenuePhotos(venue);
 const mainPhoto = photos[0];
@@ -68,33 +76,25 @@ const transitChips: Array<{ icon: string; title: string; subtitle: string }> = v
   ? JSON.parse(venue.transit_chips_json)
   : [];
 
-const scheduleResolution = resolveVenueScheduleAndAlerts({
-  todayIsoDate: '2026-10-21',
-  isOutdoorOrOpenWater:
-    venue.venue_type === 'OPEN_WATER_NATURAL' || venue.venue_type === 'OUTDOOR_SEASONAL_POOL',
-  vacationRegion,
-  publicHolidayNameNl: null,
-  activeVacationNameNl: vacationRegion === 'zuid' ? null : 'Herfstvakantie',
-  knmiAlert: null,
-  outdoorWaterQualityState: 'CLEAN_APPROVED',
-  outdoorWaterTempCelsius: venue.outdoor_temp_celsius,
-  periods: [
-    {
-      id: 'period-herfst',
-      scheduleType: 'SCHOOL_VACATION',
-      titleNl: 'Herfstvakantierooster 2026',
-      validFrom: '2026-10-17',
-      validTo: '2026-10-25',
-      priority: 50,
-      verificationState: 'VERIFIED_PUBLISHED',
-    },
-  ],
-});
+// A seasonal pool's roster says nothing about the current date unless someone checked it.
+const isUnverifiedSeasonalPool =
+  venue.venue_type === 'OUTDOOR_SEASONAL_POOL' &&
+  classifyScheduleTrust(venue.regular_period, buildInstant, sourceLabelFromUrl(venue.official_website_url))
+    .level === 'UNVERIFIED';
 
-const openStatus = evaluateCurrentOpenStatus(venue.slots, {
-  isoDayOfWeek: 3,
-  currentTimeHHMM: '08:15',
-});
+// Open status depends on the visitor's clock: ship the inputs, let the browser decide.
+const venueNowPayloadJson =
+  venue.slots.length > 0 && !isUnverifiedSeasonalPool
+    ? JSON.stringify(
+        buildVenueNowPayload({
+          slots: venue.slots,
+          regularPeriod: venue.regular_period,
+          region: vacationRegion,
+          vacations,
+          buildIsoDate,
+        })
+      ).replace(/</g, '\\u003c')
+    : null;
 
 const adultTariff = venue.tariffs.find((t) => t.tariff_category === 'SINGLE_ADULT');
 const childTariff = venue.tariffs.find((t) => t.tariff_category === 'SINGLE_CHILD');
@@ -135,6 +135,14 @@ interface ZwemwaterMeta {
 
 const zwemwaterMeta: ZwemwaterMeta | null = venue.zwemwater_metadata_json
   ? JSON.parse(venue.zwemwater_metadata_json)
+  : null;
+
+const waterNotice = venue.water_quality
+  ? waterQualityNoticeNl(
+      venue.water_quality.state,
+      venue.water_quality.harvested_at,
+      zwemwaterMeta?.recentMeasurementStatusNl ?? null
+    )
   : null;
 
 const { title: pageTitle, description: pageDescription } = buildVenuePageSeoMeta(
@@ -230,25 +238,27 @@ const breadcrumbJsonLd = {
       <span class="text-text-charcoal font-bold">{venue.name}</span>
     </nav>
 
-    <AlertBanner
-      severity={scheduleResolution.bannerSeverity}
-      messageNl={scheduleResolution.bannerNl}
-      wetsuitMessageNl={scheduleResolution.wetsuitBannerNl}
-    />
+    <AlertBanner severity={waterNotice?.severity ?? 'NONE'} messageNl={waterNotice?.textNl ?? null} />
 
     {/* Facility Header & Delen / Opslaan Actions (Photo 4) */}
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6">
       <div>
-        <div class="flex flex-wrap items-center gap-2 mb-2">
-          <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            ● {openStatus.badgeNl}
-          </span>
-          {venue.featured_badge_nl && (
+        {/* Reserved line, filled by the browser: two lines of 14px still fit, so nothing shifts. */}
+        {venueNowPayloadJson && (
+          <div data-venue-now-badge class="min-h-[28px] w-fit flex items-center rounded-full text-xs leading-[14px] font-bold mb-2"></div>
+        )}
+        {isUnverifiedSeasonalPool && (
+          <p class="text-xs font-bold text-text-muted mb-2">
+            Seizoensbad — check de website voor openingsdatum en tijden
+          </p>
+        )}
+        {venue.featured_badge_nl && (
+          <div class="flex flex-wrap items-center gap-2 mb-2">
             <span class="px-3 py-1 rounded-full text-xs font-bold bg-badge-teal-bg text-primary">
               {venue.featured_badge_nl}
             </span>
-          )}
-        </div>
+          </div>
+        )}
         <h1 class="text-2xl md:text-3xl font-extrabold text-text-charcoal tracking-tight">
           {venue.slug === 'de-mirandabad'
             ? 'Zwemcentrum De Mirandabad – Subtropisch & Wedstrijdbad'
@@ -625,6 +635,7 @@ const breadcrumbJsonLd = {
         {/* Banenzwemmen & Openingstijden */}
         {venue.slots.length > 0 && (
           <section id="banenzwemmen" class="pt-8">
+            <div data-venue-now-banner role="status" hidden></div>
             <h2 class="text-xl font-extrabold text-text-charcoal mb-4">Banenzwemmen &amp; Openingstijden</h2>
             <div class="border border-border-hairline rounded-2xl divide-y divide-border-hairline overflow-hidden bg-surface-pure">
               {venue.slots.map((s) => (
@@ -1049,7 +1060,16 @@ const breadcrumbJsonLd = {
   </dialog>
 
   <Footer />
+  {venueNowPayloadJson && (
+    <script type="application/json" id="venue-now-data" set:html={venueNowPayloadJson} />
+  )}
 </BaseLayout>
+
+<script>
+  import { hydrateVenueNow } from '../../../lib/venue-now-client';
+
+  hydrateVenueNow(document);
+</script>
 
 <script>
   const dialog = document.getElementById('photo-lightbox-modal') as HTMLDialogElement | null;

@@ -1,5 +1,5 @@
 /** Trust rules and visitor copy for unsourced or aging data. Pure: no I/O. */
-import type { RegularSchedulePeriod } from '../db/queries';
+import type { RegularSchedulePeriod, WaterQualityState } from '../db/queries';
 
 export const SCHEDULE_FRESH_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -128,4 +128,33 @@ const ACCESS_RESTRICTION_PATTERN =
 export function isExplicitlyFreeAccess(feeText: string | null): boolean {
   const text = (feeText ?? '').toLowerCase();
   return FREE_ACCESS_PATTERN.test(text) && !ACCESS_RESTRICTION_PATTERN.test(text);
+}
+
+const WATER_QUALITY_FALLBACK_LABELS_NL = {
+  WARNING_BLAUWALG: 'Waarschuwing',
+  WARNING_ZWEMMERSJEUK: 'Waarschuwing',
+  NEGATIVE_SWIM_ADVICE: 'Negatief zwemadvies',
+  SWIMMING_BAN: 'Zwemverbod',
+};
+
+/**
+ * Banner for a Zwemwater.nl warning; null for clean water. `harvestedAt` is when we first saw the
+ * state, so the copy says "meldde op". The label is Zwemwater.nl's own status: the enum alone
+ * cannot tell blauwalg from other warnings.
+ */
+export function waterQualityNoticeNl(
+  state: WaterQualityState,
+  harvestedAt: string,
+  sourceStatusNl: string | null
+): { severity: 'WARNING' | 'CRITICAL'; textNl: string } | null {
+  if (state === 'CLEAN_APPROVED') return null;
+  const status = sourceStatusNl?.trim() ?? '';
+  const label =
+    status && status !== 'In orde'
+      ? status.charAt(0).toUpperCase() + status.slice(1)
+      : WATER_QUALITY_FALLBACK_LABELS_NL[state];
+  return {
+    severity: state === 'NEGATIVE_SWIM_ADVICE' || state === 'SWIMMING_BAN' ? 'CRITICAL' : 'WARNING',
+    textNl: `Zwemwater.nl meldde op ${formatDutchDate(harvestedAt)}: ${label}. Zwemwater.nl controleert het water alleen in het zwemseizoen (1 mei – 30 september).`,
+  };
 }
