@@ -56,6 +56,7 @@ const ZWEMWATER_LABELS = new Set([
   'Officiële Zwemplek',
   'Negatief Zwemadvies',
   'Waarschuwing Blauwalg',
+  'Waarschuwing (Zwemwater.nl)',
   'Zwemverbod',
 ]);
 const ZWEMWATER_QUALITY_PREFIX = /^EU Waterkwaliteit: /;
@@ -77,6 +78,22 @@ export function isShowableVenueLabel(label: string | null | undefined, venueType
     return venueType === 'OPEN_WATER_NATURAL';
   }
   return !UNSOURCED_CLAIM.test(label);
+}
+
+/**
+ * The label a visitor sees, or null. The ingest derives "Blauwalg" from a generic Zwemwater.nl
+ * warning state, so the label names the source instead of the cause.
+ */
+export function venueLabelNl(label: string | null | undefined, venueType: string): string | null {
+  if (!label || !isShowableVenueLabel(label, venueType)) return null;
+  return label === 'Waarschuwing Blauwalg' ? 'Waarschuwing (Zwemwater.nl)' : label;
+}
+
+const INFERRED_OPERATOR_NAMES = new Set(['Rijkswaterstaat / Waterschap', 'Rijkswaterstaat / Provincie Noord-Holland']);
+
+/** True for operator names the ingest filled in as a fallback rather than read from a source. */
+export function isInferredOperatorName(name: string | null): boolean {
+  return name !== null && (/^Gemeente .+ Sportbedrijf$/.test(name) || INFERRED_OPERATOR_NAMES.has(name));
 }
 
 const VENUE_TYPE_LABELS_NL: Record<string, string> = {
@@ -145,6 +162,15 @@ const ACCESS_RESTRICTION_PATTERN =
 export function isExplicitlyFreeAccess(feeText: string | null): boolean {
   const text = (feeText ?? '').toLowerCase();
   return FREE_ACCESS_PATTERN.test(text) && !ACCESS_RESTRICTION_PATTERN.test(text);
+}
+
+const PAID_PARKING_PATTERN = /betaald\s+parkeren|parkeren\s+(?:is\s+)?betaald/g;
+const PAID_ENTRY_PATTERN = /(?<!on)betaald|betaling|entree|kaartje/;
+
+/** True when the Zwemwater.nl fee text says entry costs money; paid parking alone does not count. */
+export function isPaidEntryFeeText(feeText: string | null): boolean {
+  const text = (feeText ?? '').toLowerCase().replace(PAID_PARKING_PATTERN, '');
+  return PAID_ENTRY_PATTERN.test(text);
 }
 
 const WATER_QUALITY_FALLBACK_LABELS_NL = {

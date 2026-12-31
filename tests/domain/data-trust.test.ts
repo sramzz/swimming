@@ -16,6 +16,9 @@ import {
   openWaterChipNl,
   isZwemwaterFreeAccess,
   accessPriceKind,
+  venueLabelNl,
+  isInferredOperatorName,
+  isPaidEntryFeeText,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -316,5 +319,91 @@ describe('accessPriceKind', () => {
   it('keeps pool prices', () => {
     expect(accessPriceKind('INDOOR_ONLY', 750, false)).toBe('PRICE');
     expect(accessPriceKind('INDOOR_ONLY', null, false)).toBe('UNKNOWN');
+  });
+});
+
+describe('venueLabelNl', () => {
+  it('names a Zwemwater.nl warning without saying blauwalg', () => {
+    expect(venueLabelNl('Waarschuwing Blauwalg', 'OPEN_WATER_NATURAL')).toBe('Waarschuwing (Zwemwater.nl)');
+  });
+
+  it.each([
+    ['Officiële Zwemplek', 'OPEN_WATER_NATURAL'],
+    ['EU Waterkwaliteit: goed', 'OPEN_WATER_NATURAL'],
+    ['Verwarmd Buitenbad', 'OUTDOOR_SEASONAL_POOL'],
+  ])('keeps the showable label %s', (label, venueType) => {
+    expect(venueLabelNl(label, venueType)).toBe(label);
+  });
+
+  it.each([
+    [null, 'OPEN_WATER_NATURAL'],
+    ['Populairste Keuze', 'INDOOR_ONLY'],
+    ['Waarschuwing Blauwalg', 'INDOOR_ONLY'],
+  ])('returns null for %s on %s', (label, venueType) => {
+    expect(venueLabelNl(label, venueType)).toBeNull();
+  });
+
+  it('keeps open-water gating and the source chip working for the new label', () => {
+    expect(isShowableVenueLabel('Waarschuwing (Zwemwater.nl)', 'OPEN_WATER_NATURAL')).toBe(true);
+    expect(isShowableVenueLabel('Waarschuwing (Zwemwater.nl)', 'INDOOR_ONLY')).toBe(false);
+    expect(openWaterChipNl('Waarschuwing (Zwemwater.nl)')).toBe('Natuurwater • Zwemwater.nl');
+  });
+});
+
+describe('isInferredOperatorName', () => {
+  it.each([
+    'Gemeente Amsterdam Sportbedrijf',
+    'Gemeente Súdwest-Fryslân Sportbedrijf',
+    'Rijkswaterstaat / Waterschap',
+    'Rijkswaterstaat / Provincie Noord-Holland',
+  ])('recognises the ingest fallback %s', (name) => {
+    expect(isInferredOperatorName(name)).toBe(true);
+  });
+
+  it.each([null, '', 'Sportfondsen Nederland', 'Optisport', 'Gemeente Eindhoven', 'Provincie Zeeland', 'Gemeente Sportbedrijf'])(
+    'keeps %s',
+    (name) => {
+      expect(isInferredOperatorName(name)).toBe(false);
+    }
+  );
+
+  it('lets the schedule note fall back to "het zwembad"', () => {
+    expect(scheduleNoteNl({ level: 'UNVERIFIED' }, null, 'https://x.nl').textNl).toBe(
+      'Rooster niet gecontroleerd — check de actuele tijden op de website van het zwembad ↗'
+    );
+  });
+});
+
+describe('isPaidEntryFeeText', () => {
+  it.each([
+    'Vrije toegang, betaald parkeren',
+    "Openbaar betaald parkeren voor auto's",
+    "Openbaar, betaald parkeren voor auto's",
+    'Betaald parkeren.',
+    'OPENBAAR TOEGANKELIJK, BETAALD PARKEREN',
+    'Openbaar-onbetaald, maar betaald parkeren',
+    'Toegang gratis. Let op: betaald parkeren',
+    'Parkeren is betaald',
+    'OPENBAAR ONBETAALD',
+    'Alleen voor campinggasten',
+    'Openbaar',
+    '',
+    null,
+  ])('is false for %s', (text) => {
+    expect(isPaidEntryFeeText(text)).toBe(false);
+  });
+
+  it.each([
+    'OPENBAAR BETAALD',
+    'Openbaar betaald',
+    'Toegang tegen betaling.',
+    'SEMI_OPENBAAR BETAALD',
+    'BETAALD',
+    'Hier wordt entreegeld geheven.',
+    'Entreeheffing',
+    'Openbaar toegankelijk via kaartjesverkoop',
+    'Openbaar betaald, onbetaald voor Campinggasten.',
+  ])('is true for %s', (text) => {
+    expect(isPaidEntryFeeText(text)).toBe(true);
   });
 });

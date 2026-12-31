@@ -108,6 +108,22 @@ describe('homepage venue payload (toHomepageVenue)', () => {
     expect(JSON.stringify(free)).not.toContain('Openbaar onbetaald');
   });
 
+  it('names a Zwemwater.nl warning without saying blauwalg', () => {
+    const openWater = { ...venues[0], venue_type: 'OPEN_WATER_NATURAL' as const };
+    expect(toHomepageVenue({ ...openWater, featured_badge_nl: 'Waarschuwing Blauwalg' }).featured_badge_nl).toBe(
+      'Waarschuwing (Zwemwater.nl)'
+    );
+    expect(JSON.stringify(venues.map(toHomepageVenue))).not.toContain('Waarschuwing Blauwalg');
+  });
+
+  it('withholds operator names the ingest made up', () => {
+    expect(toHomepageVenue({ ...venues[0], operator_name: 'Gemeente Utrecht Sportbedrijf' }).operator_name).toBeNull();
+    expect(toHomepageVenue({ ...venues[0], operator_name: 'Sportfondsen Nederland' }).operator_name).toBe(
+      'Sportfondsen Nederland'
+    );
+    expect(JSON.stringify(venues.map(toHomepageVenue))).not.toMatch(/Gemeente [^"]+ Sportbedrijf/);
+  });
+
   it('serves the lazily loaded dataset from a stable static path', () => {
     expect(HOMEPAGE_VENUES_DATA_PATH).toBe('/data/homepage-venues.json');
   });

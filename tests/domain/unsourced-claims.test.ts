@@ -41,6 +41,11 @@ describe('findUnsourcedClaims', () => {
     expect(findUnsourcedClaims('<div>Openingstijden niet gecontroleerd — check de website</div>')).toEqual([]);
   });
 
+  it('flags the blauwalg label that Zwemwater.nl data does not back', () => {
+    expect(findUnsourcedClaims('<span>Waarschuwing Blauwalg</span>')).toEqual(['Waarschuwing Blauwalg']);
+    expect(findUnsourcedClaims('<span>Waarschuwing (Zwemwater.nl)</span>')).toEqual([]);
+  });
+
   it('lists every phrase only once', () => {
     expect(new Set(UNSOURCED_CLAIM_PHRASES).size).toBe(UNSOURCED_CLAIM_PHRASES.length);
   });

@@ -1,5 +1,5 @@
 import type { VenueRow } from '../db/queries';
-import { isShowableVenueLabel, isZwemwaterFreeAccess } from './data-trust';
+import { isInferredOperatorName, isShowableVenueLabel, isZwemwaterFreeAccess, venueLabelNl } from './data-trust';
 import { parseVenuePhotos } from './venue-photos';
 import { filterValidMapVenues } from './map-bounds';
 import { rankVenuesMultiCityRecommended } from './multi-city-ranking';
@@ -69,7 +69,7 @@ export function toHomepageVenue(v: VenueRow): VenueRow {
     neighborhood_name: v.neighborhood_name,
     lat: v.lat,
     lng: v.lng,
-    operator_name: v.operator_name,
+    operator_name: isInferredOperatorName(v.operator_name) ? null : v.operator_name,
     is_nrz_licensed: v.is_nrz_licensed,
     is_knzb_affiliated: v.is_knzb_affiliated,
     municipal_keurmerk_label: isShowableVenueLabel(v.municipal_keurmerk_label, v.venue_type)
@@ -92,9 +92,7 @@ export function toHomepageVenue(v: VenueRow): VenueRow {
     min_single_price_cents: v.min_single_price_cents,
     // Only when true, to keep the payload small.
     ...(isZwemwaterFreeAccess(v.zwemwater_metadata_json) ? { is_explicitly_free: true } : {}),
-    featured_badge_nl: isShowableVenueLabel(v.featured_badge_nl, v.venue_type)
-      ? v.featured_badge_nl
-      : null,
+    featured_badge_nl: venueLabelNl(v.featured_badge_nl, v.venue_type),
     // URLs only: parseVenuePhotos derives every caption, so stored captions would be dead weight.
     hero_photos_json: JSON.stringify(parseVenuePhotos(v).map(({ url }) => ({ url }))),
     lastmod_at: v.lastmod_at,

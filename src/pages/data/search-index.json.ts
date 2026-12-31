@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getBuildDatabase } from '../../db/runtime-db';
 import { listAllVenues, listIndexableWoonplaatsen } from '../../db/queries';
 import type { CompactSearchTuple } from '../../domain/search-suggestions';
+import { isInferredOperatorName } from '../../domain/data-trust';
 
 function formatCountNl(count: number): string {
   return count === 1 ? '1 locatie' : `${count} locaties`;
@@ -84,7 +85,7 @@ export const GET: APIRoute = () => {
     if (v.postcode_pc6) metaTokens.push(v.postcode_pc6);
     if (pc6Compact && pc6Compact !== v.postcode_pc4) metaTokens.push(pc6Compact);
     else if (v.postcode_pc4) metaTokens.push(v.postcode_pc4);
-    if (v.operator_name) metaTokens.push(v.operator_name);
+    if (v.operator_name && !isInferredOperatorName(v.operator_name)) metaTokens.push(v.operator_name);
     if (host) metaTokens.push(host);
 
     const meta = metaTokens.join(' ');

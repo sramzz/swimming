@@ -4,9 +4,9 @@ import { formatEuroCentsNl } from '../domain/seo-aggregator';
 import { galleryLabelNl, parseVenuePhotos } from '../domain/venue-photos';
 import {
   accessPriceKind,
-  isShowableVenueLabel,
   isZwemwaterFreeAccess,
   openWaterChipNl,
+  venueLabelNl,
 } from '../domain/data-trust';
 import type { VenueRow } from '../db/queries';
 
@@ -17,6 +17,7 @@ const { venue } = Astro.props;
 const href = `/zwembad/${venue.municipality_slug}/${venue.slug}`;
 const photos = parseVenuePhotos(venue);
 const isOpenWater = venue.venue_type === 'OPEN_WATER_NATURAL';
+const label = venueLabelNl(venue.featured_badge_nl, venue.venue_type);
 const temp = venue.default_temp_celsius;
 const priceKind = accessPriceKind(
   venue.venue_type,
@@ -73,13 +74,13 @@ const filterCategory =
         </a>
       ))}
     </div>
-    {isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type) && (
+    {label && (
       <span
         class={`absolute top-3 left-3 text-[11px] px-2.5 py-1 rounded-full font-bold shadow-sm pointer-events-none z-10 ${
           isOpenWater ? 'bg-accent-seasonal text-on-primary' : 'bg-primary-container text-on-primary'
         }`}
       >
-        {venue.featured_badge_nl}
+        {label}
       </span>
     )}
     {photos.length > 1 && (

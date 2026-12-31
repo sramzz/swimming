@@ -75,9 +75,9 @@ describe('Static Page & Sitemap Data Generation', () => {
     const read = (file: string): string => fs.readFileSync(path.resolve(process.cwd(), file), 'utf-8');
 
     expect(read('src/pages/steden/[stad]/index.astro')).toContain('shortestWaitlistWeeks: null,');
-    expect(read('src/pages/zwembad/[stad]/[slug].astro')).toContain(
-      'isAccessibleForFree: isExplicitlyFreeAccess(zwemwaterMeta?.entranceFeeCode ?? null) ? true : null,'
-    );
+    const venuePage = read('src/pages/zwembad/[stad]/[slug].astro');
+    expect(venuePage).toContain('const isFreeAccess = isExplicitlyFreeAccess(feeText);');
+    expect(venuePage).toContain('isAccessibleForFree: isFreeAccess ? true : null,');
   });
 
   it('exposes /api/health.json route and GitHub Actions CI workflow', () => {

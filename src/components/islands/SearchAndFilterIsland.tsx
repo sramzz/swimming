@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
 import { galleryLabelNl, parseVenuePhotos } from '../../domain/venue-photos';
-import { accessPriceKind, isShowableVenueLabel, openWaterChipNl } from '../../domain/data-trust';
+import { accessPriceKind, openWaterChipNl, venueLabelNl } from '../../domain/data-trust';
 import {
   FEATURED_DUTCH_CITIES,
   matchesVenueSearchQuery,
@@ -483,6 +483,7 @@ export default function SearchAndFilterIsland({
       venue.is_explicitly_free === true
     );
     const temp = venue.default_temp_celsius;
+    const label = venueLabelNl(venue.featured_badge_nl, venue.venue_type);
     const isMapSelected = mapSelectedVenueId === venue.id;
     const isMapHovered = mapHoveredVenueId === venue.id;
     const isMapHighlighted = isMapSelected || isMapHovered;
@@ -547,7 +548,7 @@ export default function SearchAndFilterIsland({
           </div>
 
           {/* Top-Left Featured Badge */}
-          {isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type) && (
+          {label && (
             <span
               class={`absolute top-3 left-3 text-[11px] px-2.5 py-1 rounded-full font-bold shadow-sm flex items-center gap-1 pointer-events-none ${
                 isOpenWater
@@ -555,7 +556,7 @@ export default function SearchAndFilterIsland({
                   : 'bg-badge-teal-bg text-primary-container border border-primary/20'
               }`}
             >
-              {venue.featured_badge_nl}
+              {label}
             </span>
           )}
 

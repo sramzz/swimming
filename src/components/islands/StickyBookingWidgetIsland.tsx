@@ -18,7 +18,8 @@ export interface StickyWidgetProps {
   googleMapsRouteUrl?: string | null;
   primaryWaterTreatment?: string;
   isOpenWater?: boolean;
-  isPaidAccess?: boolean;
+  /** True only when the Zwemwater.nl fee text says entry is paid; paid parking does not count. */
+  isPaidEntry?: boolean;
   /** True only when the Zwemwater.nl fee text says free and names no restriction. */
   isFreeAccess?: boolean;
   /** Zwemwater.nl and Rijkswaterstaat are named only for a venue that has their data. */
@@ -67,10 +68,10 @@ export default function StickyBookingWidgetIsland(props: StickyWidgetProps) {
         <div class="pb-4 border-b border-border-hairline flex items-start justify-between gap-2">
           <div>
             <span class="text-2xl font-extrabold text-text-charcoal block">
-              {props.isPaidAccess ? 'Betaald terrein' : props.isFreeAccess ? 'Gratis toegang' : 'Zwemwaterlocatie'}
+              {props.isPaidEntry ? 'Betaald terrein' : props.isFreeAccess ? 'Gratis toegang' : 'Zwemwaterlocatie'}
             </span>
             <span class="text-xs text-text-muted block mt-0.5">
-              {props.isPaidAccess
+              {props.isPaidEntry
                 ? 'Semi-openbaar of betaald recreatieterrein'
                 : props.isFreeAccess
                   ? 'Zwemwaterlocatie'

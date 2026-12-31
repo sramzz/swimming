@@ -25,10 +25,13 @@ import {
   diplomaTrackLabelNl,
   formatDutchDate,
   isExplicitlyFreeAccess,
+  isInferredOperatorName,
+  isPaidEntryFeeText,
   isShowableVenueLabel,
   priceNoteNl,
   scheduleNoteNl,
   sourceLabelFromUrl,
+  venueLabelNl,
   venueTypeLabelNl,
   waitlistIndicationNl,
   waterQualityNoticeNl,
@@ -90,7 +93,9 @@ const scheduleTrust = classifyScheduleTrust(
   buildInstant,
   sourceLabelFromUrl(venue.scraper_source_url ?? venue.official_website_url)
 );
-const scheduleNote = scheduleNoteNl(scheduleTrust, venue.operator_name, venue.official_website_url);
+// Ingest fallbacks such as "Gemeente X Sportbedrijf" are not a source; the copy then says "het zwembad".
+const operatorName = isInferredOperatorName(venue.operator_name) ? null : venue.operator_name;
+const scheduleNote = scheduleNoteNl(scheduleTrust, operatorName, venue.official_website_url);
 const priceNote = priceNoteNl(venue.official_website_url);
 
 // A seasonal pool's roster says nothing about the current date unless someone checked it.
@@ -153,10 +158,10 @@ const zwemwaterMeta: ZwemwaterMeta | null = venue.zwemwater_metadata_json
 
 const feeText = zwemwaterMeta?.entranceFeeCode ?? null;
 const isFreeAccess = isExplicitlyFreeAccess(feeText);
+// Paid parking alone does not make the site a paid one.
+const isPaidEntry = isPaidEntryFeeText(feeText);
 // Labels and facts are shown only when a source backs them.
-const featuredBadge = isShowableVenueLabel(venue.featured_badge_nl, venue.venue_type)
-  ? venue.featured_badge_nl
-  : null;
+const featuredBadge = venueLabelNl(venue.featured_badge_nl, venue.venue_type);
 const keurmerkLabel = isShowableVenueLabel(venue.municipal_keurmerk_label, venue.venue_type)
   ? venue.municipal_keurmerk_label
   : null;
@@ -215,7 +220,7 @@ const venueJsonLd = buildVenueJsonLd({
   lng: venue.lng,
   ratingScore: venue.rating_score,
   ratingCount: venue.rating_count,
-  isAccessibleForFree: isExplicitlyFreeAccess(zwemwaterMeta?.entranceFeeCode ?? null) ? true : null,
+  isAccessibleForFree: isFreeAccess ? true : null,
   waterTreatment: venue.primary_water_treatment,
   images: photos.filter((p) => !p.is_stock).map((p) => p.url),
   description: zwemwaterMeta?.descriptionNl || pageDescription,
@@ -515,8 +520,8 @@ const breadcrumbJsonLd = {
                   ? 'Officiële zwemwaterlocatie (Zwemwater.nl)'
                   : venueTypeLabelNl(venue.venue_type)}
               </h2>
-              {venue.operator_name && (
-                <p class="text-sm text-text-muted mt-1">Beheerd door {venue.operator_name}</p>
+              {operatorName && (
+                <p class="text-sm text-text-muted mt-1">Beheerd door {operatorName}</p>
               )}
             </div>
             <div class="w-14 h-14 rounded-full bg-badge-teal-bg flex items-center justify-center border border-primary/20 shrink-0">
@@ -821,17 +826,17 @@ const breadcrumbJsonLd = {
 
             {/* Official Metadata Grid */}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-              {(zwemwaterMeta?.isPaidAccess || isFreeAccess || feeText) && (
+              {feeText && (
                 <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
                   <span class="text-[11px] font-bold text-text-muted uppercase block">Toegang &amp; Terrein</span>
                   <p class="text-sm font-extrabold text-text-charcoal mt-0.5">
-                    {zwemwaterMeta?.isPaidAccess
-                      ? `Betaald terrein (${feeText ?? 'Semi-openbaar'})`
+                    {isPaidEntry
+                      ? `Betaald terrein (${feeText})`
                       : isFreeAccess
                         ? 'Openbaar & Gratis toegankelijk'
                         : feeText}
                   </p>
-                  {!zwemwaterMeta?.isPaidAccess && !isFreeAccess && (
+                  {!isPaidEntry && !isFreeAccess && (
                     <p class="text-xs text-text-muted mt-0.5">Bron: Zwemwater.nl</p>
                   )}
                 </div>
@@ -973,7 +978,7 @@ const breadcrumbJsonLd = {
           googleMapsRouteUrl={venue.google_maps_route_url}
           primaryWaterTreatment={venue.primary_water_treatment}
           isOpenWater={isOpenWater}
-          isPaidAccess={zwemwaterMeta?.isPaidAccess ?? false}
+          isPaidEntry={isPaidEntry}
           isFreeAccess={isFreeAccess}
           hasZwemwaterData={zwemwaterMeta !== null}
           infoBoardUrl={zwemwaterMeta?.infoBoardUrl ?? null}

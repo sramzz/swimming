@@ -41,6 +41,15 @@ describe.skipIf(!built)('booking widget markup', () => {
     expect(widget('amsterdam/gaasperplas-open-water')).not.toMatch(/gratis/i);
   });
 
+  it('says "Betaald terrein" only for paid entry, never for paid parking', () => {
+    expect(widget('emmen/bargerhoek')).toContain('Betaald terrein');
+    expect(widget('twenterand/de-vlegge')).not.toContain('Betaald terrein');
+    expect(widget('twenterand/de-vlegge')).toContain('Toegang: controleer ter plaatse');
+    expect(widget('dronten/bremerbaaistrand')).not.toContain('Betaald terrein');
+    expect(widget('dronten/bremerbaaistrand')).toContain('Gratis toegang');
+    expect(widget('westerwolde/camping-wedderbergen-wedde')).not.toContain('Betaald terrein');
+  });
+
   it('names Zwemwater.nl only for a venue with Zwemwater.nl data', () => {
     const withData = widget('de-fryske-marren/delfstrahuizen');
     expect(withData).toContain('Bron: Zwemwater.nl');
