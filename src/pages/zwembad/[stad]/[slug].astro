@@ -34,6 +34,7 @@ import {
   venueLabelNl,
   venueTypeLabelNl,
   waitlistIndicationNl,
+  waterQualityClassTone,
   waterQualityNoticeNl,
 } from '../../../domain/data-trust';
 import { buildVenueNowPayload } from '../../../domain/venue-now';
@@ -165,6 +166,12 @@ const featuredBadge = venueLabelNl(venue.featured_badge_nl, venue.venue_type);
 const keurmerkLabel = isShowableVenueLabel(venue.municipal_keurmerk_label, venue.venue_type)
   ? venue.municipal_keurmerk_label
   : null;
+// An EU bathing-water class is a measurement, not a seal: no check mark, coloured by class.
+const WATER_CLASS_TEXT = { GOOD: 'text-emerald-800', NEUTRAL: 'text-text-charcoal', POOR: 'text-rose-800' };
+const keurmerkWaterTone = keurmerkLabel ? waterQualityClassTone(keurmerkLabel) : null;
+const waterClassTone = zwemwaterMeta?.waterQuality4YearClassNl
+  ? (waterQualityClassTone(zwemwaterMeta.waterQuality4YearClassNl) ?? 'NEUTRAL')
+  : 'NEUTRAL';
 
 const FROM_DESCRIPTION_NL = 'Volgens de omschrijving van het zwembad.';
 const highlights: Array<{ icon: string; title: string; text: string | null }> = [];
@@ -197,7 +204,8 @@ const waterNotice = venue.water_quality
   ? waterQualityNoticeNl(
       venue.water_quality.state,
       venue.water_quality.harvested_at,
-      zwemwaterMeta?.recentMeasurementStatusNl ?? null
+      zwemwaterMeta?.recentMeasurementStatusNl ?? null,
+      zwemwaterMeta?.seasonTextNl ?? null
     )
   : null;
 
@@ -332,10 +340,14 @@ const breadcrumbJsonLd = {
           {keurmerkLabel && (
             <>
               {hasRating && <span aria-hidden="true">•</span>}
-              <span class="inline-flex items-center gap-1 text-primary font-semibold">
-                <span>✓</span>
-                {keurmerkLabel}
-              </span>
+              {keurmerkWaterTone ? (
+                <span class={`font-semibold ${WATER_CLASS_TEXT[keurmerkWaterTone]}`}>{keurmerkLabel}</span>
+              ) : (
+                <span class="inline-flex items-center gap-1 text-primary font-semibold">
+                  <span>✓</span>
+                  {keurmerkLabel}
+                </span>
+              )}
             </>
           )}
           {venue.is_nrz_licensed === 1 && (
@@ -844,7 +856,7 @@ const breadcrumbJsonLd = {
               {zwemwaterMeta?.waterQuality4YearClassNl && (
                 <div class="p-3.5 rounded-xl border border-border-hairline bg-surface-subtle">
                   <span class="text-[11px] font-bold text-text-muted uppercase block">EU 4-Jaars Waterkwaliteit</span>
-                  <p class="text-sm font-extrabold text-emerald-800 capitalize mt-0.5">
+                  <p class={`text-sm font-extrabold capitalize mt-0.5 ${WATER_CLASS_TEXT[waterClassTone]}`}>
                     {zwemwaterMeta.waterQuality4YearClassNl}
                   </p>
                 </div>

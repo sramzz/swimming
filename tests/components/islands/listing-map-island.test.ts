@@ -94,7 +94,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
   });
 
   it('formats marker labels accurately for paid pools, free open water, and open water without a price', () => {
-    expect(formatMapMarkerLabel(makeVenue({ min_single_price_cents: 820 }))).toBe('€ 8,20');
+    expect(formatMapMarkerLabel(makeVenue({ min_single_price_cents: 820 }))).toBe('ca. € 8,20');
     expect(
       formatMapMarkerLabel(
         makeVenue({
@@ -113,7 +113,7 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
           default_temp_celsius: null,
         })
       )
-    ).toBe('Zwemcentrum De');
+    ).toBe('Zwemcentrum…');
   });
 
   it('never applies CSS scale/transform transitions on the MapLibre outer marker wrapper', () => {
@@ -171,10 +171,10 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
       is_explicitly_free: true,
     });
 
-    expect(formatMapMarkerLabel(ijsselslag, { index: 1 })).toBe('1 · € 7,50');
+    expect(formatMapMarkerLabel(ijsselslag, { index: 1 })).toBe('1 · ca. € 7,50');
     expect(formatMapMarkerLabel(openWater, { index: 4 })).toBe('4 · Gratis');
     expect(formatMapMarkerLabel(ijsselslag, { index: 3, expanded: true })).toBe(
-      '3 · Zwembad IJsselslag · € 7,50'
+      '3 · Zwembad IJsselslag · ca. € 7,50'
     );
   });
 
@@ -192,7 +192,19 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
     });
 
     expect(formatMapMarkerLabel(freeOpenWater)).toBe('Gratis');
-    expect(formatMapMarkerLabel(lessonsOnly)).toBe('Zwemschool Tes');
+    expect(formatMapMarkerLabel(lessonsOnly)).toBe('Zwemschool…');
+  });
+
+  it('cuts long pin names at a word boundary', () => {
+    const pin = (name: string, options?: { index: number; expanded: boolean }) =>
+      formatMapMarkerLabel(makeVenue({ name, venue_type: 'OPEN_WATER_NATURAL', min_single_price_cents: null }), options);
+
+    expect(pin('Bussloo Strand')).toBe('Bussloo Strand');
+    expect(pin('Recreatiegebied Bussloo')).toBe('Recreatiegebi…');
+    expect(pin('Het Twiske Doesstrand')).toBe('Het Twiske…');
+    expect(pin('Natuurbad Overbos Recreatiepark', { index: 2, expanded: true })).toBe(
+      '2 · Natuurbad Overbos… · Natuurbad…'
+    );
   });
 
   it('claims neither free nor paid access on a pin without evidence', () => {

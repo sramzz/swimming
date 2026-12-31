@@ -19,6 +19,7 @@ import {
   venueLabelNl,
   isInferredOperatorName,
   isPaidEntryFeeText,
+  waterQualityClassTone,
 } from '@/domain/data-trust';
 
 const NOW = '2026-12-31T12:00:00Z';
@@ -234,7 +235,7 @@ describe('waterQualityNoticeNl', () => {
   const tail = 'Zwemwater.nl controleert het water alleen in het zwemseizoen (1 mei – 30 september).';
 
   it('quotes the Zwemwater.nl status and the date it was first seen', () => {
-    expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, 'Nader onderzoek')).toEqual({
+    expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, 'Nader onderzoek', null)).toEqual({
       severity: 'WARNING',
       textNl: `Zwemwater.nl meldde op 9 november 2026: Nader onderzoek. ${tail}`,
     });
@@ -242,27 +243,34 @@ describe('waterQualityNoticeNl', () => {
 
   it('never names blauwalg from the enum alone', () => {
     for (const status of ['In orde', '', null]) {
-      expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, status)?.textNl).toBe(
+      expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, status, null)?.textNl).toBe(
         `Zwemwater.nl meldde op 9 november 2026: Waarschuwing. ${tail}`
       );
     }
-    expect(waterQualityNoticeNl('WARNING_ZWEMMERSJEUK', harvested, null)?.textNl).toContain(': Waarschuwing.');
+    expect(waterQualityNoticeNl('WARNING_ZWEMMERSJEUK', harvested, null, null)?.textNl).toContain(': Waarschuwing.');
   });
 
   it('is critical for a swimming ban or negative advice and capitalises the status', () => {
-    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, 'zwemverbod')).toEqual({
+    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, 'zwemverbod', null)).toEqual({
       severity: 'CRITICAL',
       textNl: `Zwemwater.nl meldde op 9 november 2026: Zwemverbod. ${tail}`,
     });
-    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, null)?.textNl).toContain(': Zwemverbod.');
-    expect(waterQualityNoticeNl('NEGATIVE_SWIM_ADVICE', harvested, 'In orde')).toMatchObject({
+    expect(waterQualityNoticeNl('SWIMMING_BAN', harvested, null, null)?.textNl).toContain(': Zwemverbod.');
+    expect(waterQualityNoticeNl('NEGATIVE_SWIM_ADVICE', harvested, 'In orde', null)).toMatchObject({
       severity: 'CRITICAL',
       textNl: expect.stringContaining(': Negatief zwemadvies.'),
     });
   });
 
   it('says nothing about clean water', () => {
-    expect(waterQualityNoticeNl('CLEAN_APPROVED', harvested, 'In orde')).toBeNull();
+    expect(waterQualityNoticeNl('CLEAN_APPROVED', harvested, 'In orde', null)).toBeNull();
+  });
+
+  it("uses the spot's own swim season from Zwemwater.nl when it has one", () => {
+    const season = 'Het seizoen bij deze zwemplek loopt van 23-5 tot 31-8';
+    expect(waterQualityNoticeNl('WARNING_BLAUWALG', harvested, 'Nader onderzoek', season)?.textNl).toBe(
+      'Zwemwater.nl meldde op 9 november 2026: Nader onderzoek. Zwemwater.nl controleert het water alleen in het zwemseizoen (23 mei – 31 aug).'
+    );
   });
 });
 
@@ -405,5 +413,24 @@ describe('isPaidEntryFeeText', () => {
     'Openbaar betaald, onbetaald voor Campinggasten.',
   ])('is true for %s', (text) => {
     expect(isPaidEntryFeeText(text)).toBe(true);
+  });
+});
+
+describe('waterQualityClassTone', () => {
+  it.each([
+    ['uitstekend', 'GOOD'],
+    ['goed', 'GOOD'],
+    ['aanvaardbaar', 'NEUTRAL'],
+    ['slecht', 'POOR'],
+    ['EU Waterkwaliteit: uitstekend', 'GOOD'],
+    ['EU Waterkwaliteit: aanvaardbaar', 'NEUTRAL'],
+    ['EU Waterkwaliteit: slecht', 'POOR'],
+    ['EU Waterkwaliteit: Slecht', 'POOR'],
+  ])('reads %s as %s', (label, tone) => {
+    expect(waterQualityClassTone(label)).toBe(tone);
+  });
+
+  it.each(['Keurmerk Veilig & Schoon', 'Rijksmonument 1932', ''])('is null for %s', (label) => {
+    expect(waterQualityClassTone(label)).toBeNull();
   });
 });

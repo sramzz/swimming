@@ -68,13 +68,12 @@ export function buildCitySeoSummaryNl(
   options?: CitySeoOptions
 ): string {
   const displayName = formatCitySeoDisplayName(input.cityName, options);
-  const parts: string[] = [
-    `In ${displayName} zijn er ${input.totalVenues} zwemlocaties (waaronder ${input.saltWaterCount} zwembaden met huidvriendelijke zoutelektrolyse).`,
-  ];
+  const saltClause = input.saltWaterCount > 0 ? ` (waaronder ${input.saltWaterCount} zwembaden met zoutelektrolyse)` : '';
+  const parts: string[] = [`In ${displayName} zijn er ${input.totalVenues} zwemlocaties${saltClause}.`];
 
   if (input.cheapestSinglePriceCents !== null) {
     parts.push(
-      `Een los entreekaartje kost ca. ${formatEuroCentsNl(input.cheapestSinglePriceCents)} (indicatie, niet gecontroleerd).`
+      `Een los entreekaartje kost vanaf ca. ${formatEuroCentsNl(input.cheapestSinglePriceCents)} (indicatie, niet gecontroleerd).`
     );
   }
 

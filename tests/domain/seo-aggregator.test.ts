@@ -114,11 +114,22 @@ describe('Programmatic SEO Quality Gate & Structured Data Builder', () => {
       cheapestSinglePriceCents: 650,
       shortestWaitlistWeeks: 4,
     });
-    expect(summary).toContain('In Amsterdam zijn er 4 zwemlocaties');
-    expect(summary).toContain('Een los entreekaartje kost ca. € 6,50 (indicatie, niet gecontroleerd).');
+    expect(summary).toContain('In Amsterdam zijn er 4 zwemlocaties (waaronder 2 zwembaden met zoutelektrolyse).');
+    expect(summary).toContain('Een los entreekaartje kost vanaf ca. € 6,50 (indicatie, niet gecontroleerd).');
     expect(summary).not.toContain('momenteel');
-    expect(summary).toContain('2 zwembaden met huidvriendelijke zoutelektrolyse');
+    expect(summary).not.toContain('huidvriendelijk');
     expect(summary).toContain('4 weken');
+  });
+
+  it('leaves out the salt-water clause when no pool uses zoutelektrolyse', () => {
+    const summary = buildCitySeoSummaryNl({
+      cityName: 'Utrecht',
+      totalVenues: 2,
+      saltWaterCount: 0,
+      cheapestSinglePriceCents: null,
+      shortestWaitlistWeeks: null,
+    });
+    expect(summary).toBe('In Utrecht zijn er 2 zwemlocaties.');
   });
 
   it('builds valid Schema.org PublicSwimmingPool JSON-LD with images, sameAs, and no offers', () => {

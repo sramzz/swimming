@@ -155,7 +155,7 @@ const filterCategory =
       {priceText}
     </span>
     <a href={href} class="text-xs font-semibold text-primary hover:underline">
-      Bekijk rooster &amp; zwemles →
+      {isOpenWater ? 'Bekijk zwemplek →' : 'Bekijk rooster & zwemles →'}
     </a>
   </div>
 </article>

@@ -1,5 +1,6 @@
 /** Trust rules and visitor copy for unsourced or aging data. Pure: no I/O. */
 import type { RegularSchedulePeriod, WaterQualityState } from '../db/queries';
+import { swimSeasonLabelNl } from './swim-season';
 
 export const SCHEDULE_FRESH_DAYS = 14;
 const DAY_MS = 86_400_000;
@@ -183,12 +184,13 @@ const WATER_QUALITY_FALLBACK_LABELS_NL = {
 /**
  * Banner for a Zwemwater.nl warning; null for clean water. `harvestedAt` is when we first saw the
  * state, so the copy says "meldde op". The label is Zwemwater.nl's own status: the enum alone
- * cannot tell blauwalg from other warnings.
+ * cannot tell blauwalg from other warnings. The season is the spot's own when Zwemwater.nl gives it.
  */
 export function waterQualityNoticeNl(
   state: WaterQualityState,
   harvestedAt: string,
-  sourceStatusNl: string | null
+  sourceStatusNl: string | null,
+  seasonTextNl: string | null
 ): { severity: 'WARNING' | 'CRITICAL'; textNl: string } | null {
   if (state === 'CLEAN_APPROVED') return null;
   const status = sourceStatusNl?.trim() ?? '';
@@ -196,10 +198,25 @@ export function waterQualityNoticeNl(
     status && status !== 'In orde'
       ? status.charAt(0).toUpperCase() + status.slice(1)
       : WATER_QUALITY_FALLBACK_LABELS_NL[state];
+  const season = seasonTextNl?.trim() ? swimSeasonLabelNl(seasonTextNl) : '1 mei – 30 september';
   return {
     severity: state === 'NEGATIVE_SWIM_ADVICE' || state === 'SWIMMING_BAN' ? 'CRITICAL' : 'WARNING',
-    textNl: `Zwemwater.nl meldde op ${formatDutchDate(harvestedAt)}: ${label}. Zwemwater.nl controleert het water alleen in het zwemseizoen (1 mei – 30 september).`,
+    textNl: `Zwemwater.nl meldde op ${formatDutchDate(harvestedAt)}: ${label}. Zwemwater.nl controleert het water alleen in het zwemseizoen (${season}).`,
   };
+}
+
+const WATER_QUALITY_CLASS = /\b(uitstekend|goed|aanvaardbaar|slecht)\s*$/i;
+const WATER_QUALITY_CLASS_TONES: Record<string, 'GOOD' | 'NEUTRAL' | 'POOR'> = {
+  uitstekend: 'GOOD',
+  goed: 'GOOD',
+  aanvaardbaar: 'NEUTRAL',
+  slecht: 'POOR',
+};
+
+/** Colour for an EU bathing-water class ("goed" or "EU Waterkwaliteit: goed"); null for other labels. */
+export function waterQualityClassTone(label: string): 'GOOD' | 'NEUTRAL' | 'POOR' | null {
+  const word = label.match(WATER_QUALITY_CLASS)?.[1];
+  return word ? (WATER_QUALITY_CLASS_TONES[word.toLowerCase()] ?? null) : null;
 }
 
 /** Free access per the venue's Zwemwater.nl fee text; fail-closed on missing or unreadable data. */

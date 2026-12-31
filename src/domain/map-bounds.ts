@@ -70,12 +70,20 @@ export function filterVenuesInBoundingBox(
   return venues.filter((v) => isWithinBoundingBox(v.lat, v.lng, bounds));
 }
 
+/** At most `max` characters, cut after the last whole word that leaves room for "…". */
+function truncateAtWord(text: string, max: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  const lastSpace = trimmed.slice(0, max).lastIndexOf(' ');
+  return `${(lastSpace > 0 ? trimmed.slice(0, lastSpace) : trimmed.slice(0, max - 1)).trimEnd()}…`;
+}
+
 function formatBaseMarkerLabel(venue: VenueRow): string {
   const price = venue.min_single_price_cents;
   const kind = accessPriceKind(venue.venue_type, price, venue.is_explicitly_free === true);
   if (kind === 'FREE') return 'Gratis';
-  if (kind === 'PRICE') return formatEuroCentsNl(price as number);
-  return venue.name.slice(0, 14);
+  if (kind === 'PRICE') return `ca. ${formatEuroCentsNl(price as number)}`;
+  return truncateAtWord(venue.name, 14);
 }
 
 export function formatMapMarkerLabel(
@@ -87,10 +95,7 @@ export function formatMapMarkerLabel(
     return baseLabel;
   }
   if (options.expanded) {
-    const trimmedName = venue.name.trim();
-    const shortName =
-      trimmedName.length > 22 ? `${trimmedName.slice(0, 21).trimEnd()}…` : trimmedName;
-    return `${options.index} · ${shortName} · ${baseLabel}`;
+    return `${options.index} · ${truncateAtWord(venue.name, 22)} · ${baseLabel}`;
   }
   return `${options.index} · ${baseLabel}`;
 }

@@ -673,7 +673,7 @@ export default function SearchAndFilterIsland({
           {venue.primary_water_treatment === 'SALT_ELECTROLYSIS' ? (
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
               <span class="text-emerald-600">💧</span>
-              <span>Zoutelektrolyse (Huidvriendelijk)</span>
+              <span>Zoutelektrolyse</span>
             </span>
           ) : venue.primary_water_treatment === 'NATURAL_UNTREATED' ? (
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200/80">
@@ -731,7 +731,7 @@ export default function SearchAndFilterIsland({
               📍 Op kaart
             </button>
             <a href={href} class="text-xs font-bold text-primary hover:underline shrink-0">
-              Bekijk rooster →
+              {isOpenWater ? 'Bekijk zwemplek →' : 'Bekijk rooster →'}
             </a>
           </div>
         </div>
@@ -1201,7 +1201,7 @@ export default function SearchAndFilterIsland({
                       : 'border-border-hairline bg-surface-subtle'
                   }`}
                 >
-                  💧 Zoutelektrolyse (Zacht)
+                  💧 Zoutelektrolyse
                 </button>
                 <button
                   type="button"

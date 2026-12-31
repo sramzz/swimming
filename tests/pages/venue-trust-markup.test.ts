@@ -67,3 +67,69 @@ describe.skipIf(!built)('access tile', () => {
     expect(camping).not.toContain('Betaald terrein');
   });
 });
+
+describe.skipIf(!built)('EU water-quality class', () => {
+  /** The class attribute of the header label and of the dossier tile value. */
+  function classes(route: string, quality: string): { header: string; tile: string } {
+    const html = page(`zwembad/${route}`);
+    expect(html).not.toMatch(/✓<\/span>\s*EU Waterkwaliteit/);
+    return {
+      header: html.match(new RegExp(`<span class="([^"]*)">\\s*EU Waterkwaliteit: ${quality}\\s*</span>`))?.[1] ?? '',
+      tile: html.match(new RegExp(`EU 4-Jaars Waterkwaliteit</span>\\s*<p class="([^"]*)">\\s*${quality}`))?.[1] ?? '',
+    };
+  }
+
+  it.each([
+    ['aa-en-hunze/t-loomeer', 'uitstekend', 'text-emerald-800'],
+    ['hollands-kroon/t-skarpet', 'goed', 'text-emerald-800'],
+    ['aa-en-hunze/t-gasselterveld', 'aanvaardbaar', 'text-text-charcoal'],
+    ['hollands-kroon/t-petje', 'slecht', 'text-rose-800'],
+  ])('%s shows "%s" without a check mark in %s', (route, quality, colour) => {
+    const { header, tile } = classes(route, quality);
+    expect(header.split(' ')).toContain(colour);
+    expect(tile.split(' ')).toContain(colour);
+  });
+});
+
+describe.skipIf(!built)('small copy', () => {
+  it('names the lesson menu item without promising a comparison', () => {
+    const html = page('zwembad/amsterdam/het-marnix-amsterdam');
+    expect(html).toContain('🎓 Zwemles A/B/C</span>');
+    expect(html).not.toContain('Wachttijd Vergelijker');
+  });
+
+  it('describes the photo tile plainly and prints the partner e-mail address', () => {
+    const html = page('aanbieder');
+    expect(html).toMatch(/3\. Foto(?:'|&#39;)s &amp; voorzieningen/);
+    expect(html).not.toContain('Officiële Fotogalerij');
+    expect(html).toContain('of mail naar sramzzhelper@gmail.com');
+  });
+
+  it('links open-water cards to the spot and pool cards to the timetable', () => {
+    const cards = page('steden/westerwolde').match(/<article class="venue-card-item[\s\S]*?<\/article>/g) ?? [];
+    const openWater = cards.filter((card) => card.includes('data-venue-type="OPEN_WATER_NATURAL"'));
+    const pools = cards.filter((card) => !card.includes('data-venue-type="OPEN_WATER_NATURAL"'));
+    expect(openWater.length).toBeGreaterThan(0);
+    expect(pools.length).toBeGreaterThan(0);
+    expect(openWater.filter((card) => !card.includes('Bekijk zwemplek →'))).toEqual([]);
+    expect(pools.filter((card) => !card.includes('Bekijk rooster &amp; zwemles →'))).toEqual([]);
+  });
+
+  it('names salt electrolysis without a health claim', () => {
+    const html = page('zwembad/amsterdam/sloterparkbad');
+    expect(html).toContain('Zoutelektrolyse');
+    expect(html).not.toContain('Zacht water');
+  });
+});
+
+describe('search island copy', () => {
+  const source = fs.readFileSync(path.resolve(process.cwd(), 'src/components/islands/SearchAndFilterIsland.tsx'), 'utf-8');
+
+  it('makes no health claim about salt electrolysis', () => {
+    expect(source).not.toMatch(/Zoutelektrolyse \((?:Huidvriendelijk|Zacht)/);
+  });
+
+  it('links open-water cards to the spot, not a timetable', () => {
+    expect(source).toContain("{isOpenWater ? 'Bekijk zwemplek →' : 'Bekijk rooster →'}");
+  });
+});
