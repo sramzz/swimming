@@ -5,6 +5,7 @@ import {
   calculateTicketBreakdown,
 } from '../../machines/sticky-widget-machine';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
+import { swimSeasonLabelNl } from '../../domain/swim-season';
 
 export interface StickyWidgetProps {
   venueId: string;
@@ -92,7 +93,7 @@ export default function StickyBookingWidgetIsland(props: StickyWidgetProps) {
             {props.seasonTextNl && (
               <div class="flex items-center justify-between">
                 <span class="text-text-muted font-medium">Zwemseizoen:</span>
-                <span class="font-bold text-text-charcoal">1 mei – 30 sept</span>
+                <span class="font-bold text-text-charcoal">{swimSeasonLabelNl(props.seasonTextNl)}</span>
               </div>
             )}
           </div>

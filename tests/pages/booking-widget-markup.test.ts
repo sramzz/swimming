@@ -10,6 +10,8 @@ const built = fs.existsSync(path.join(distRoot, 'zwembad'));
 function widget(route: string): string {
   const html = fs.readFileSync(path.join(distRoot, 'zwembad', route, 'index.html'), 'utf-8');
   const aside = html.match(/<aside[\s\S]*?<\/aside>/)?.[0] ?? '';
+  // A missed match would be an empty string, which passes every negative check.
+  expect(aside).not.toBe('');
   return aside.replace(/<astro-island[^>]*>/g, '');
 }
 
@@ -48,6 +50,13 @@ describe.skipIf(!built)('booking widget markup', () => {
     expect(withoutData).toContain('informatiebord ter plaatse');
     expect(withoutData).not.toMatch(ZWEMWATER_CLAIM);
     expect(withoutData).not.toMatch(/Gecontroleerd|kwaliteitsklasse/);
+  });
+
+  it('shows the swim season dates from the Zwemwater.nl data', () => {
+    const html = widget('hollands-kroon/t-petje');
+    expect(html).toContain('Zwemseizoen:');
+    expect(html).toContain('23 mei – 31 aug');
+    expect(html).not.toContain('30 sept');
   });
 
   it('calls no open-water spot official', () => {
