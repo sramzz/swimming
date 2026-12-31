@@ -19,6 +19,7 @@ import {
   formatEuroCentsNl,
 } from '../../../domain/seo-aggregator';
 import { parseVenuePhotos } from '../../../domain/venue-photos';
+import { isExplicitlyFreeAccess } from '../../../domain/data-trust';
 import { resolveVenueScheduleAndAlerts } from '../../../machines/schedule-resolver';
 import { evaluateCurrentOpenStatus } from '../../../domain/open-status';
 
@@ -155,7 +156,7 @@ const venueJsonLd = buildVenueJsonLd({
   lng: venue.lng,
   ratingScore: venue.rating_score,
   ratingCount: venue.rating_count,
-  isAccessibleForFree: zwemwaterMeta ? !zwemwaterMeta.isPaidAccess : null,
+  isAccessibleForFree: isExplicitlyFreeAccess(zwemwaterMeta?.entranceFeeCode ?? null) ? true : null,
   waterTreatment: venue.primary_water_treatment,
   images: photos.filter((p) => !p.is_stock).map((p) => p.url),
   description: zwemwaterMeta?.descriptionNl || pageDescription,

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  isExplicitlyFreeAccess,
   SCHEDULE_FRESH_DAYS,
   classifyScheduleTrust,
   formatDutchDate,
@@ -165,5 +166,57 @@ describe('Dutch copy helpers', () => {
   it('writes the waitlist indication', () => {
     expect(waitlistIndicationNl(6, 6)).toBe('Indicatie wachttijd: ± 6 weken (niet gecontroleerd)');
     expect(waitlistIndicationNl(6, 14)).toBe('Indicatie wachttijd: ± 6–14 weken (niet gecontroleerd)');
+  });
+});
+
+describe('isExplicitlyFreeAccess', () => {
+  it.each([
+    'OPENBAAR ONBETAALD',
+    'Openbaar-onbetaald',
+    'Openbaar-onbetaald, maar betaald parkeren',
+    'Toegang gratis. Let op: betaald parkeren',
+    'Vrij toegankelijk',
+    'Vrije Toegang',
+    'Openbaar-onbetaal',
+    'OPENBAAR ONBETAALD, GEEN ACTIEF TOEZICHT AANWEZIG',
+  ])('accepts %j', (feeText) => {
+    expect(isExplicitlyFreeAccess(feeText)).toBe(true);
+  });
+
+  it.each([
+    '',
+    null,
+    'OPENBAAR BETAALD',
+    'SEMI_OPENBAAR ONBETAALD',
+    'Openbaar betaald, onbetaald voor Campinggasten.',
+    'Alleen voor camping, niet openbaar toegankelijk',
+    'LIDMAATSCHAP',
+    'Toegang tegen betaling.',
+    'TIJDELIJK GESLOTEN !',
+    'Allen parkbezoekers',
+    'alleen voor vakantiepark, niet openbaar toegankelijk',
+    'Openbaar',
+  ])('rejects %j', (feeText) => {
+    expect(isExplicitlyFreeAccess(feeText)).toBe(false);
+  });
+
+  it.each([
+    'niet openbaar',
+    'alleen',
+    'allen ',
+    'uitsluitend',
+    'camping',
+    'parkgasten',
+    'parkbezoekers',
+    'vakantiepark',
+    'lidmaatschap',
+    'abonnement',
+    'betaling',
+    'semi',
+    'beperkt',
+    'gesloten',
+    'sporters',
+  ])('lets the restriction %j override free wording', (restriction) => {
+    expect(isExplicitlyFreeAccess(`Gratis, ${restriction.toUpperCase()}x`)).toBe(false);
   });
 });

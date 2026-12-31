@@ -71,6 +71,15 @@ describe('Static Page & Sitemap Data Generation', () => {
     expect(detailAstro).toContain('transitChips');
   });
 
+  it('passes only sourced wait and free-access values into SEO text and JSON-LD', () => {
+    const read = (file: string): string => fs.readFileSync(path.resolve(process.cwd(), file), 'utf-8');
+
+    expect(read('src/pages/steden/[stad]/index.astro')).toContain('shortestWaitlistWeeks: null,');
+    expect(read('src/pages/zwembad/[stad]/[slug].astro')).toContain(
+      'isAccessibleForFree: isExplicitlyFreeAccess(zwemwaterMeta?.entranceFeeCode ?? null) ? true : null,'
+    );
+  });
+
   it('exposes /api/health.json route and GitHub Actions CI workflow', () => {
     expect(
       fs.existsSync(path.resolve(process.cwd(), 'src/pages/api/health.json.ts'))

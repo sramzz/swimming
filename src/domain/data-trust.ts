@@ -119,3 +119,13 @@ export function waitlistIndicationNl(minWeeks: number, maxWeeks: number): string
   const weeks = minWeeks === maxWeeks ? `${minWeeks}` : `${minWeeks}–${maxWeeks}`;
   return `Indicatie wachttijd: ± ${weeks} weken (niet gecontroleerd)`;
 }
+
+const FREE_ACCESS_PATTERN = /onbetaal|gratis|vrij toegankelijk|vrije toegang/;
+const ACCESS_RESTRICTION_PATTERN =
+  /niet openbaar|alleen|allen |uitsluitend|camping|parkgasten|parkbezoekers|vakantiepark|lidmaatschap|abonnement|betaling|semi|beperkt|gesloten|sporters/;
+
+/** Fail-closed: true only when the Zwemwater.nl fee text says free and names no restriction. */
+export function isExplicitlyFreeAccess(feeText: string | null): boolean {
+  const text = (feeText ?? '').toLowerCase();
+  return FREE_ACCESS_PATTERN.test(text) && !ACCESS_RESTRICTION_PATTERN.test(text);
+}
