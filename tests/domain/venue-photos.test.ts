@@ -5,6 +5,8 @@ import {
   buildCuratedPhotosForVenue,
   galleryLabelNl,
   isStockPhotoUrl,
+  mapCardChipNl,
+  VERIFIED_VENUE_PHOTO_URLS,
   parseVenuePhotos,
 } from '@/domain/venue-photos';
 import { rankVenuesMultiCityRecommended } from '@/domain/multi-city-ranking';
@@ -135,16 +137,59 @@ describe('honest photo labels', () => {
       badge_nl: '25m Wedstrijdbad',
     },
     {
-      url: '/images/venues/official/x.webp',
+      url: '/images/venues/official/tikibad-duinrell.webp',
       alt_nl: 'Testbad – Officiële foto zwemaccommodatie',
       badge_nl: 'Officiële Locatiefoto',
     },
   ]);
 
-  it('recognises stock URLs', () => {
+  it('treats only allowlisted URLs as venue photos', () => {
+    expect([...VERIFIED_VENUE_PHOTO_URLS]).toEqual([
+      '/images/venues/official/de-mirandabad.webp',
+      '/images/venues/official/tikibad-duinrell.webp',
+    ]);
+    expect(isStockPhotoUrl('/images/venues/official/de-mirandabad.webp')).toBe(false);
+    expect(isStockPhotoUrl('/images/venues/official/tikibad-duinrell.webp')).toBe(false);
     expect(isStockPhotoUrl('/images/venues/lanes-25m-1.webp')).toBe(true);
-    expect(isStockPhotoUrl('/images/venues/official/x.webp')).toBe(false);
-    expect(isStockPhotoUrl('https://example.nl/foto.webp')).toBe(false);
+    expect(isStockPhotoUrl('/images/venues/official/other.webp')).toBe(true);
+    expect(isStockPhotoUrl('https://example.nl/foto.webp')).toBe(true);
+  });
+
+  it.each(['/images/venues/official/other.webp', 'https://example.nl/foto.webp'])(
+    'labels unverified stored photo %s as Sfeerbeeld',
+    (url) => {
+      const json = JSON.stringify([{ url, alt_nl: 'Foto', badge_nl: 'Officiële Locatiefoto' }]);
+      expect(parseVenuePhotos({ ...venue, hero_photos_json: json })).toStrictEqual([
+        { url, alt_nl: 'Sfeerbeeld, geen foto van Testbad', badge_nl: 'Sfeerbeeld', is_stock: true },
+      ]);
+    }
+  );
+
+  it('labels a generated official/ lead that is not allowlisted as Sfeerbeeld', () => {
+    const photos = parseVenuePhotos({ ...venue, slug: 'bijlmer-sportcentrum' });
+    expect(photos[0]).toStrictEqual({
+      url: '/images/venues/official/bijlmer-sportcentrum.webp',
+      alt_nl: 'Sfeerbeeld, geen foto van Testbad',
+      badge_nl: 'Sfeerbeeld',
+      is_stock: true,
+    });
+    expect(galleryLabelNl(photos, 'Testbad')).toBe("Sfeerbeelden, geen foto's van Testbad");
+  });
+
+  it.each([
+    ['OUTDOOR_SEASONAL_POOL', 'Openluchtbad'],
+    ['INDOOR_AND_OUTDOOR', 'Zwembad met binnen- en buitenbad'],
+    ['SUBTROPICAL_PARADISE', 'Subtropisch zwembad'],
+    ['OPEN_WATER_NATURAL', 'Zwemwaterlocatie'],
+  ])('map card chip uses the real type %s for a venue photo', (type, label) => {
+    const [, venuePhoto] = parseVenuePhotos({ ...venue, hero_photos_json: stored });
+    expect(mapCardChipNl(venuePhoto!, type)).toBe(label);
+    expect(mapCardChipNl(null, type)).toBe(label);
+  });
+
+  it('map card chip says Sfeerbeeld for a stock photo', () => {
+    const [stock] = parseVenuePhotos({ ...venue, hero_photos_json: stored });
+    expect(mapCardChipNl(stock!, 'SUBTROPICAL_PARADISE')).toBe('Sfeerbeeld');
   });
 
   it('labels stored photos as stock or venue photo', () => {
@@ -155,7 +200,7 @@ describe('honest photo labels', () => {
         badge_nl: 'Sfeerbeeld',
         is_stock: true,
       },
-      { url: '/images/venues/official/x.webp', alt_nl: 'Foto van Testbad', is_stock: false },
+      { url: '/images/venues/official/tikibad-duinrell.webp', alt_nl: 'Foto van Testbad', is_stock: false },
     ]);
   });
 

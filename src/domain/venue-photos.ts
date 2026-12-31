@@ -1,3 +1,5 @@
+import { venueTypeLabelNl } from './data-trust';
+
 export interface VenueHeroPhoto {
   url: string;
   alt_nl: string;
@@ -7,9 +9,23 @@ export interface VenueHeroPhoto {
 
 type CuratedPhoto = Omit<VenueHeroPhoto, 'is_stock'>;
 
-/** Stock photos live directly under /images/venues/; venue photos under official/ or elsewhere. */
+/**
+ * Photos someone has checked to show the venue itself. A file under official/ proves nothing:
+ * the harvester falls back to generic Wikimedia results and some overrides show other pools.
+ * Add a URL only after looking at the photo and confirming the venue.
+ */
+export const VERIFIED_VENUE_PHOTO_URLS: ReadonlySet<string> = new Set([
+  '/images/venues/official/de-mirandabad.webp',
+  '/images/venues/official/tikibad-duinrell.webp',
+]);
+
 export function isStockPhotoUrl(url: string): boolean {
-  return url.startsWith('/images/venues/') && !url.startsWith('/images/venues/official/');
+  return !VERIFIED_VENUE_PHOTO_URLS.has(url);
+}
+
+/** Chip on the map preview card: the photo's own label, else the venue's real type. */
+export function mapCardChipNl(photo: VenueHeroPhoto | null, venueType: string): string {
+  return photo?.badge_nl ?? venueTypeLabelNl(venueType);
 }
 
 export function galleryLabelNl(photos: VenueHeroPhoto[], venueName: string): string {

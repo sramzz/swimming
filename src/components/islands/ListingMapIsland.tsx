@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl';
 import type { VenueRow } from '../../db/queries';
 import { formatEuroCentsNl } from '../../domain/seo-aggregator';
-import { parseVenuePhotos } from '../../domain/venue-photos';
+import { mapCardChipNl, parseVenuePhotos } from '../../domain/venue-photos';
 import { rankVenuesMultiCityRecommended } from '../../domain/multi-city-ranking';
 import {
   filterValidMapVenues,
@@ -546,11 +546,7 @@ export default function ListingMapIsland({
                 </div>
 
                 <span class="absolute top-2 left-2 z-10 pointer-events-none bg-text-charcoal/85 backdrop-blur-xs text-surface-pure text-[10px] font-bold px-2.5 py-0.5 rounded-full">
-                  {selectedVenue.venue_type === 'SUBTROPICAL_PARADISE'
-                    ? 'Subtropisch'
-                    : selectedVenue.venue_type === 'OPEN_WATER_NATURAL'
-                      ? 'Natuurwater'
-                      : activeMapPhoto?.badge_nl || 'Binnenbad'}
+                  {mapCardChipNl(activeMapPhoto, selectedVenue.venue_type)}
                 </span>
 
                 <button
