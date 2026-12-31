@@ -122,6 +122,16 @@ describe.skipIf(!built)('small copy', () => {
   });
 });
 
+describe.skipIf(!built)('map island bundle', () => {
+  it('adds no second "ca. " before the marker label, which already carries it', () => {
+    const astro = path.join(distRoot, '_astro');
+    const bundles = fs.readdirSync(astro).filter((file) => /^ListingMapIsland\..*\.js$/.test(file));
+    expect(bundles.length).toBeGreaterThan(0);
+    const doubled = bundles.filter((file) => /\?"ca\. ":""/.test(fs.readFileSync(path.join(astro, file), 'utf-8')));
+    expect(doubled).toEqual([]);
+  });
+});
+
 describe('search island copy', () => {
   const source = fs.readFileSync(path.resolve(process.cwd(), 'src/components/islands/SearchAndFilterIsland.tsx'), 'utf-8');
 

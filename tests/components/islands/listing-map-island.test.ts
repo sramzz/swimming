@@ -158,6 +158,13 @@ describe('Phase 1: MapLibre NL Bounds, Marker Wrapper Isolation & Loaded Venues 
     expect(inView.map((v) => v.id)).toEqual(['v-zut']);
   });
 
+  it('shows the marker label once in the selected-card pill, so the price reads "ca. € 7,50"', () => {
+    const island = fs.readFileSync(path.resolve(process.cwd(), 'src/components/islands/ListingMapIsland.tsx'), 'utf-8');
+    const pill = island.match(/Active Pill Pointer[\s\S]*?shadow-md">([\s\S]*?)<\/span>/)?.[1].trim();
+    expect(pill).toBe('{formatMapMarkerLabel(selectedVenue)}');
+    expect(formatMapMarkerLabel(makeVenue({ min_single_price_cents: 750 }))).toBe('ca. € 7,50');
+  });
+
   it('formats numbered and expanded marker labels so list cards match map pins 1-to-1', () => {
     const ijsselslag = makeVenue({
       name: 'Zwembad IJsselslag',

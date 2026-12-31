@@ -674,7 +674,6 @@ export default function ListingMapIsland({
             {/* Active Pill Pointer Below Card */}
             <div class="mt-2.5 flex justify-center">
               <span class="inline-flex items-center gap-1 bg-text-charcoal text-surface-pure font-extrabold text-xs px-3 py-1 rounded-full shadow-md">
-                {selectedPriceKind === 'PRICE' ? 'ca. ' : ''}
                 {formatMapMarkerLabel(selectedVenue)}
               </span>
             </div>
