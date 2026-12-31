@@ -146,9 +146,13 @@ To prevent juniors from breaking `main` or overwriting each other's work:
 4. **Pull Request Checklist:**
    - Before requesting review from a Senior/Lead, run:
      ```bash
+     pnpm harvest:holidays
      pnpm test
      pnpm build
+     pnpm vitest run tests/pages
      ```
+   - `pnpm harvest:holidays` must run before a build on a fresh database: the venue pages embed the school holidays.
+   - `pnpm vitest run tests/pages` after the build tests the shipped `dist/`; before a build those tests skip.
    - Paste the terminal output of `pnpm test` into your Pull Request description.
 
 ---

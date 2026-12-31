@@ -30,6 +30,10 @@ jobs:
       - name: Seed Flagship Venues & Ingest National Dataset (1000+ Dutch Pools)
         run: pnpm db:seed && pnpm ingest:national
 
+      # The venue pages embed the school holidays; a fresh database has none until this runs.
+      - name: Harvest School Holidays (Rijksoverheid open data)
+        run: pnpm harvest:holidays
+
       - name: Run Vitest TDD Suite
         run: pnpm test
 
@@ -38,6 +42,10 @@ jobs:
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
           CLOUDFLARE_ACCOUNT_ID: '974cf738d84477d95d11ec01739e67bd'
         run: pnpm build
+
+      # The Vitest suite above runs before dist/ exists, so the built-page tests skip there.
+      - name: Test the Built Pages
+        run: pnpm vitest run tests/pages
 
       - name: Deploy to Cloudflare (on push to main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
