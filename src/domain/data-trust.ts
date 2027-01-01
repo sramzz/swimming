@@ -182,8 +182,8 @@ const WATER_QUALITY_FALLBACK_LABELS_NL = {
 };
 
 /**
- * Banner for a Zwemwater.nl warning; null for clean water. `harvestedAt` is when we first saw the
- * state, so the copy says "meldde op". The label is Zwemwater.nl's own status: the enum alone
+ * Banner for a Zwemwater.nl warning; null for clean water. `harvestedAt` is when our Zwemwater.nl
+ * snapshot was fetched, so the copy says "meldde op". The label is Zwemwater.nl's own status: the enum alone
  * cannot tell blauwalg from other warnings. The season is the spot's own when Zwemwater.nl gives it.
  */
 export function waterQualityNoticeNl(

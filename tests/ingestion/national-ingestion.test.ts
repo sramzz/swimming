@@ -216,4 +216,22 @@ describe('National Venue Ingestion (500+ Dutch Pools)', () => {
 
     dbAfter.close();
   });
+
+  // Pages say "Zwemwater.nl meldde op <date>". CI builds from a fresh database on every push,
+  // so an ingest-time stamp would claim Zwemwater.nl reported the status on the deploy day.
+  it('dates Zwemwater.nl statuses by when the snapshot was fetched, not by the ingest run', async () => {
+    const snapshot = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'src/data/zwemwater-spots.json'), 'utf-8')
+    ) as { syncedAt: string };
+
+    await runNationalIngestion();
+
+    const db = getBuildDatabase();
+    const stamps = db
+      .prepare("SELECT DISTINCT measured_at FROM outdoor_conditions WHERE source_authority = 'ZWEMWATER_NL'")
+      .all() as Array<{ measured_at: string }>;
+    db.close();
+
+    expect(stamps.map((s) => s.measured_at)).toEqual([snapshot.syncedAt]);
+  });
 });

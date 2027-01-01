@@ -542,10 +542,7 @@ export async function runNationalIngestion(): Promise<{
     ON CONFLICT(id) DO UPDATE SET
       water_quality_state = excluded.water_quality_state,
       wetsuit_advice_nl = excluded.wetsuit_advice_nl,
-      measured_at = CASE
-        WHEN outdoor_conditions.water_quality_state IS NOT excluded.water_quality_state THEN excluded.measured_at
-        ELSE outdoor_conditions.measured_at
-      END
+      measured_at = excluded.measured_at
   `);
 
   const upsertAnomaly = db.prepare(`
@@ -840,11 +837,14 @@ export async function runNationalIngestion(): Promise<{
   let spots: ZwemwaterSpot[] = [];
   const addressBySpotId = new Map<string, string>();
   const detailBySpotId = new Map<string, ZwemwaterDetailRecord>();
+  // When the snapshot was fetched from Zwemwater.nl: the date pages give for each status.
+  let snapshotSyncedAt: string | null = null;
 
   const fallbackSpotsPath = path.resolve(process.cwd(), 'src/data/zwemwater-spots.json');
   if (fs.existsSync(fallbackSpotsPath)) {
     const cached = JSON.parse(fs.readFileSync(fallbackSpotsPath, 'utf-8'));
     spots = cached.spots || [];
+    snapshotSyncedAt = typeof cached.syncedAt === 'string' ? cached.syncedAt : null;
     for (const [k, v] of Object.entries(cached.addresses || {})) {
       addressBySpotId.set(k, v as string);
     }
@@ -952,7 +952,10 @@ export async function runNationalIngestion(): Promise<{
   }
 
   let outdoorCount = 0;
-  const nowIso = new Date().toISOString();
+  if (disambiguatedSpots.length > 0 && snapshotSyncedAt === null) {
+    throw new Error('src/data/zwemwater-spots.json has no syncedAt: the Zwemwater.nl statuses cannot be dated');
+  }
+  const statusMeasuredAt = snapshotSyncedAt ?? '';
 
   db.transaction(() => {
     for (const { item, disambiguatedName } of disambiguatedSpots) {
@@ -1135,7 +1138,7 @@ export async function runNationalIngestion(): Promise<{
         venue_id: venueId,
         water_quality_state: waterQualityState,
         wetsuit_advice_nl: wetsuitAdviceNl,
-        measured_at: nowIso,
+        measured_at: statusMeasuredAt,
       });
 
       outdoorCount++;
